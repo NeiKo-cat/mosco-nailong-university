@@ -101,7 +101,8 @@ export class Player{
  move(dt,forward,right,up,fast){
   if(forward||right||up)this.follow=false
   if(this.follow)return 0
-  const b=axes(this.yaw,this.fly?this.pitch:0),dir=b.slice(0,3).map((v,i)=>v*forward+b[i+3]*right)
+  // The shared boat axes point to port. Screen right is their negative.
+  const b=axes(this.yaw,this.fly?this.pitch:0),dir=b.slice(0,3).map((v,i)=>v*forward-b[i+3]*right)
   if(this.fly)dir[2]+=up
   const scale=(this.fly?(fast?49:13):(fast?8.6:3.95))/max(hypot(...dir),1)
   const k=1-Math.exp(-dt*(this.fly?8:19))

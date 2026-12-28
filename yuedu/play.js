@@ -1,4 +1,4 @@
-import {openWorld} from './render.js'
+import {openWorld} from './render.js?v=2'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0&&innerWidth<=1024&&matchMedia('(hover:none)').matches

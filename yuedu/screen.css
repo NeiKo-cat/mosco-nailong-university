@@ -75,13 +75,13 @@ div[hidden],button[hidden],#list[hidden],#touch,#down{display:none}
 #stick b{position:absolute;top:36px;left:36px;width:44px;height:44px;border-radius:50%;background:#fbf3d9b3;border:2px solid #fff;pointer-events:none}
 #touch .circle{width:50px;height:50px;background:#071a38a8}
 #touch .circle.active{background:#e3c079ad}
-#up,#down,#fly{right:max(6vw,env(safe-area-inset-right))}
+#boost,#up,#down,#fly{right:max(6vw,env(safe-area-inset-right))}
 #up{bottom:calc(8vh + 64px)}
 #down{bottom:8vh}
 .flying #down{display:flex}
 #fly{bottom:8vh;border-radius:30px}
 .flying #fly{right:calc(max(6vw,env(safe-area-inset-right)) + 64px)}
-#boost{left:calc(max(6vw,env(safe-area-inset-left)) + 136px);bottom:8vh}
+#boost{bottom:calc(8vh + 128px);color:var(--gold)}
 .mobile #hint{top:19%;bottom:auto;font-size:12px}
 @media(max-width:920px){
  :root{--pad:5vw}
@@ -105,7 +105,6 @@ div[hidden],button[hidden],#list[hidden],#touch,#down{display:none}
  #zone{font-size:12px;padding:0 10px;gap:5px}
  #list button{font-size:14px;padding:13px 8px;gap:9px}
  dialog{padding:21px 17px}
- #boost{left:calc(6vw + 34px);bottom:calc(8vh + 132px)}
  .playing nav{gap:6px}
 }
 @media(max-height:520px){

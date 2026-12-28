@@ -1,4 +1,4 @@
-import {axes,Fleet,whales,Player} from './motion.js'
+import {axes,Fleet,whales,Player} from './motion.js?v=2'
 const get=async f=>{const r=await fetch('./data/'+f);if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
