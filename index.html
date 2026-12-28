@@ -1,123 +1,48 @@
 <!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
-  <meta name="robots" content="noindex, nofollow">
-  <meta http-equiv="refresh" content="0; url=https://www.smbu.edu.cn/">
-  <title>正在前往外部网站</title>
-  <style>
-    :root {
-      color-scheme: light;
-      --ink: #18201c;
-      --muted: #5b655f;
-      --paper: #f7f5ed;
-      --panel: #fffdf6;
-      --line: #d8d6ca;
-      --accent: #d8a900;
-      --accent-ink: #17140a;
-    }
-
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      min-height: 100vh;
-      margin: 0;
-      display: grid;
-      place-items: center;
-      padding: 2rem;
-      color: var(--ink);
-      background:
-        linear-gradient(135deg, transparent 49.7%, var(--line) 50%, transparent 50.3%) 0 0 / 32px 32px,
-        var(--paper);
-      font-family: "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    }
-
-    main {
-      width: min(100%, 40rem);
-      padding: clamp(2rem, 8vw, 4.5rem);
-      border: 1px solid var(--line);
-      border-radius: 8px;
-      background: var(--panel);
-      box-shadow: 12px 12px 0 rgb(24 32 28 / 8%);
-    }
-
-    .eyebrow {
-      margin: 0 0 1rem;
-      color: var(--muted);
-      font-size: 0.75rem;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
-    h1 {
-      margin: 0;
-      font-size: clamp(2rem, 8vw, 4.5rem);
-      line-height: 1.04;
-      letter-spacing: 0;
-    }
-
-    p {
-      margin: 1.25rem 0 0;
-      color: var(--muted);
-      font-size: 1rem;
-      line-height: 1.8;
-    }
-
-    a {
-      display: inline-flex;
-      align-items: center;
-      min-height: 3rem;
-      margin-top: 2rem;
-      padding: 0.75rem 1.25rem;
-      border: 1px solid var(--accent-ink);
-      border-radius: 6px;
-      color: var(--accent-ink);
-      background: var(--accent);
-      font-weight: 700;
-      text-decoration: none;
-    }
-
-    a:hover {
-      filter: brightness(0.95);
-    }
-
-    a:focus-visible {
-      outline: 3px solid var(--ink);
-      outline-offset: 3px;
-    }
-
-    small {
-      display: block;
-      margin-top: 1.5rem;
-      color: var(--muted);
-      font-size: 0.75rem;
-      line-height: 1.6;
-    }
-
-    @media (max-width: 32rem) {
-      body {
-        padding: 1rem;
-      }
-
-      main {
-        padding: 2rem 1.5rem;
-        box-shadow: 6px 6px 0 rgb(24 32 28 / 8%);
-      }
-    }
-  </style>
-</head>
-<body>
-  <main>
-    <p class="eyebrow">个人跳转工具</p>
-    <h1>正在前往<br>外部网站</h1>
-    <p>如果你没有主动访问此域名，请关闭页面。</p>
-    <a href="https://www.smbu.edu.cn/">继续前往外部网站</a>
-    <small>此站点仅提供跳转，与目标网站没有隶属、授权或合作关系。</small>
-  </main>
-</body>
-</html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8">
+<base href="/yuedu/">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1830"><meta name="description" content="漫步月读街市，飞过长桥与海上鸟居，和蓝鲸一同迎接星降之夜。">
+<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css" rel="stylesheet"></head>
+<body class="menu waiting">
+<canvas id="ocean" aria-label="月读夜航三维世界"></canvas>
+<div id="veil"></div>
+<header>
+ <div id="brand"><img src="./crest.svg" alt="">鲸归镜海</div>
+ <button id="zone" class="inplay glass" title="选择地点" aria-label="选择地点"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button>
+ <nav>
+  <button class="circle" id="mute" title="关闭声音" aria-label="关闭声音"><i data-icon="sound"></i></button>
+  <button class="circle" id="settings" title="画质设置" aria-label="画质设置"><i data-icon="tune"></i></button>
+  <button class="circle" id="full" title="全屏" aria-label="全屏"><i data-icon="full"></i></button>
+  <button class="circle inplay" id="pause" title="暂停" aria-label="暂停"><i data-icon="pause"></i></button>
+ </nav>
+</header>
+<main id="cover">
+ <div class="kicker"><b></b> TSUKUYOMI <em>✦</em> NIGHT VOYAGE</div>
+ <h1>月读夜航<small>月海</small></h1>
+ <div class="loading"><div><span id="progress">正在展开星图</span><span id="percent">0%</span></div><progress value="0" max="100"></progress></div>
+ <div class="launch"><button id="start" disabled><i data-icon="sail"></i><span>开始漫游</span><i data-icon="arrow"></i></button>
+ <button id="places" class="glass"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button></div>
+</main>
+<footer><button id="help"><i data-icon="keys"></i>操作指南</button><span class="rule"></span><span id="tip">WASD 移动　·　鼠标环视　·　F 飞行</span></footer>
+<div id="hint" role="status"></div>
+<div id="dot" class="inplay"></div>
+<section id="touch" class="inplay">
+ <div id="stick"><b></b></div>
+ <button id="boost" class="circle" aria-label="加速"><i data-icon="boost"></i></button>
+ <button id="fly" class="glass"><i data-icon="wing"></i><span>飞行</span></button>
+ <button id="up" class="circle" aria-label="跳跃或上升"><i data-icon="up"></i></button>
+ <button id="down" class="circle" aria-label="下降"><i data-icon="down"></i></button>
+</section>
+<dialog><div class="dialogbar"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+ <div id="list"></div><div id="guide"></div>
+ <div id="preferences"><label>画面精度</label>
+ <div id="levels"><button>自动</button><button>流畅</button><button>精细</button></div>
+ <label for="volume">环境音量 <output>84%</output></label><input type="range" min="0" max="100" value="84" id="volume"></div>
+</dialog>
+<div id="error" hidden><h2>暂时无法进入月读</h2><p></p><button onclick="location.reload()">重新载入</button></div>
+<noscript>请在浏览器中开启 JavaScript 后再进入月读夜航。</noscript>
+<script src="./play.js" type="module"></script>
+</body></html>
