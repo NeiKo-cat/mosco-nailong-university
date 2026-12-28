@@ -1,0 +1,242 @@
+import {axes,Fleet,whales,Player} from './motion.js'
+const get=async f=>{const r=await fetch('./data/'+f);if(!r.ok)throw Error(f+' · '+r.status);return r}
+async function binary(name){
+ const r=await get(name+'.bin')
+ if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
+ return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+function lengthPad(a,n){
+ const b=new a.constructor(Math.ceil(a.length/n)*n)
+ b.set(a);return b
+}
+const width=1024
+export async function openWorld(canvas,mobile,report){
+ const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance',depth:false})
+ if(!gl)throw Error('未能开启 WebGL 2，请开启硬件加速后重试')
+ report(9,'正在展开星图')
+ const [world,fx,actors,lights,floor,base]=await Promise.all([
+   get('world.json').then(r=>r.json()),get('fx.json').then(r=>r.json()),binary('actors'),binary('lights'),binary('floor'),binary('base')])
+ report(53,'正在点亮街巷')
+ const player=new Player(world,new Int16Array(floor)),fleet=new Fleet(world.boats)
+ const multi=gl.getExtension('WEBGL_multi_draw'),hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
+ const T=gl.TEXTURE_2D,F=gl.FRAMEBUFFER,VA=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER
+ const keyLoc=['eyeT','front','across','rise','uBase','resInfo']
+ const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7}
+ function shader(type,code,label){
+  const s=gl.createShader(type)
+  gl.shaderSource(s,code);gl.compileShader(s)
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(label+' '+gl.getShaderInfoLog(s))
+  return s
+ }
+ function program(v,f){
+  const p=gl.createProgram()
+  let vs=fx[v]
+  if(multi&&v!=='quad')vs=vs.replace('#version 300 es','#version 300 es\n#extension GL_ANGLE_multi_draw : require\n#define MULTI')
+  const a=shader(gl.VERTEX_SHADER,vs,v),b=shader(gl.FRAGMENT_SHADER,fx[f]||'#version 300 es\nprecision highp float;void main(){}',f)
+  gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p)
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(f+' '+gl.getProgramInfoLog(p))
+  gl.deleteShader(a);gl.deleteShader(b)
+  const loc={p};gl.useProgram(p)
+  for(let k of keyLoc)loc[k]=gl.getUniformLocation(p,k)
+  for(let k in units){const u=gl.getUniformLocation(p,k);if(u!=null)gl.uniform1i(u,units[k])}
+  return loc
+ }
+ const solid=program('vertex','surface'),art=program('sails','brocade'),shadow=program('shadow','none'),
+ sky=program('quad','sky'),water=program('quad','water'),bloom=program('quad','bloom'),finish=program('quad','final')
+ function bind(i,t){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(T,t)}
+ function tex(i,w,h,fmt,type,layout,filter=gl.NEAREST,data=null){
+  const t=gl.createTexture();bind(i,t)
+  gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,filter);gl.texParameteri(T,gl.TEXTURE_MAG_FILTER,filter)
+  gl.texParameteri(T,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(T,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
+  gl.texImage2D(T,0,fmt,w,h,0,layout,type,data);return t
+ }
+ const depth=(i,w,h)=>tex(i,w,h,gl.DEPTH_COMPONENT24,gl.UNSIGNED_INT,gl.DEPTH_COMPONENT)
+ function frame(w,h,z,depthOnly=false){
+  const fb=gl.createFramebuffer();gl.bindFramebuffer(F,fb)
+  let c,d
+  if(!depthOnly){
+   c=tex(0,w,h,hdr?gl.RGBA16F:gl.RGBA8,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR)
+   gl.framebufferTexture2D(F,gl.COLOR_ATTACHMENT0,T,c,0)
+  }else{gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE)}
+  if(z){d=depth(depthOnly?5:2,w,h);gl.framebufferTexture2D(F,gl.DEPTH_ATTACHMENT,T,d,0)}
+  if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)throw Error('显存不足，请关闭其他标签页再重新载入')
+  return {c,d,fb,w,h}
+ }
+ function use(f){gl.bindFramebuffer(F,f?.fb||null);gl.viewport(0,0,f?.w||canvas.width,f?.h||canvas.height)}
+ function mip(f,i){bind(i,f.c);gl.generateMipmap(T);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
+ let main,reflection,light,scale=1
+ function resize(s=scale){
+  scale=s
+  const ratio=Math.min(devicePixelRatio||1,mobile?1.45:1.6,Math.sqrt((mobile?700000:2500000)/(innerWidth*innerHeight)))*s
+  let w=Math.max(64,Math.floor(innerWidth*ratio/8)*8),h=Math.max(64,Math.floor(innerHeight*ratio/8)*8)
+  if(main?.w===w&&main.h===h)return
+  for(let f of [main,reflection,light])if(f){gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
+  canvas.width=w;canvas.height=h
+  const m=mobile?4:3
+  main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true);light=frame(w/2,h/2,false)
+ }
+ const objects=new Float32Array(actors),matrices=new Float32Array(Math.ceil(world.objects/256)*4096),bones=new Float32Array(1488)
+ for(let j=0;j<world.objects;j++)matrices.set(objects.subarray(j*24+8,j*24+24),j*16)
+ const transform=tex(3,width,matrices.length/4096,gl.RGBA32F,gl.FLOAT,gl.RGBA,gl.NEAREST,matrices)
+ const l=lengthPad(new Float32Array(lights),4096)
+ tex(4,width,l.length/4096,gl.RGBA32F,gl.FLOAT,gl.RGBA,gl.NEAREST,l)
+ const spine=tex(7,bones.length/4,1,gl.RGBA32F,gl.FLOAT,gl.RGBA)
+ const cap=world.meshes*3,refOffset=Math.ceil(cap/width)*width
+ const refs=new Uint32Array(Math.ceil((refOffset+world.objects)/width)*width)
+ const refTex=tex(6,width,refs.length/width,gl.R32UI,gl.UNSIGNED_INT,gl.RED_INTEGER)
+ const moon=frame(mobile?1024:2048,mobile?1536:3072,true,true)
+ resize()
+ const lods=new Array(cap),packs=new Map(),loading=new Set(),failures=new Set()
+ let refreshShadow=true
+ function ingest(chunk,data){
+  const n=new Uint32Array(data,0,1)[0],desc=new Uint32Array(data,4,n*9),floats=new Float32Array(data,4,n*9)
+  const points=new Float32Array(chunk.vertices*4),indices=new Uint32Array(chunk.indices)
+  const vao=gl.createVertexArray(),batch={vao,name:chunk.name,items:[]}
+  let pos=4+n*36,iv=0,ix=0
+  for(let a=0;a<n*9;a+=9){
+   const key=desc[a],num=desc[a+1],numi=desc[a+2]
+   const v=new Uint16Array(data,pos,num*4)
+   for(let i=0,j=iv*4;i<num*4;i+=4,j+=4){
+    points[j]=floats[a+3]+floats[a+6]*v[i]
+    points[j+1]=floats[a+4]+floats[a+7]*v[i+1]
+    points[j+2]=floats[a+5]+floats[a+8]*v[i+2]
+    points[j+3]=v[i+3]
+   }
+   pos+=num*8
+   const src=num>65535?new Uint32Array(data,pos,numi):new Uint16Array(data,pos,numi)
+   for(let j=0;j<numi;j++)indices[ix+j]=iv+src[j]
+   pos=(pos+src.byteLength+3)&~3
+   lods[key]={first:ix*4,count:numi,key};batch.items.push(lods[key]);iv+=num;ix+=numi
+  }
+  if(pos!==data.byteLength||iv!==chunk.vertices||ix!==chunk.indices)throw Error('地图数据不完整')
+  gl.bindVertexArray(vao);gl.bindBuffer(VA,gl.createBuffer());gl.bufferData(VA,points,gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,16,0)
+  gl.bindBuffer(I,gl.createBuffer());gl.bufferData(I,indices,gl.STATIC_DRAW);gl.bindVertexArray(null)
+  packs.set(chunk.name,batch);refreshShadow=true
+ }
+ function details(){
+  const y=player.y
+  const seq=y>-220?['bay','lanterns']:y>-370?['shore','street','bay']:['street','market']
+  if(loading.size)return
+  for(const k of seq){
+   if(packs.has(k)||failures.has(k))continue
+   if(mobile&&k==='market')continue
+   loading.add(k)
+   binary(k).then(data=>ingest(world.chunks.find(c=>c.name===k),data)).catch(e=>{failures.add(k);console.warn('暂用基础模型',e)}).finally(()=>loading.delete(k))
+   break
+  }
+ }
+ ingest(world.chunks[0],base)
+ report(85,'铺开月海')
+ let t=3,frames=0,faces=0,draws=0,quality=mobile?.69:1
+ const cs=new Int32Array(cap),ns=new Int32Array(cap),os=new Int32Array(cap)
+ const head=new Int32Array(cap),next=new Int32Array(world.objects),group=new Uint8Array(cap)
+ const stats={packs,failures,frames,faces,draws,hdr:!!hdr,multi:!!multi}
+ function animate(){
+  const boats=fleet.at(t);whales(t,bones);player.track(t,bones)
+  bind(7,spine);gl.texSubImage2D(T,0,0,0,bones.length/4,1,gl.RGBA,gl.FLOAT,bones)
+  for(let j=0;j<world.movable;j++){
+   const q=24*j,k=16*j,b=boats[objects[q+2]]
+   for(let r=0;r<3;r++){
+    const x=b[r+3],y=b[r+6],z=b[r+9]
+    objects[q+4+r]=b[r]+objects[q+11]*x+objects[q+15]*y+objects[q+19]*z
+    for(let c=0;c<4;c++)matrices[k+4*r+c]=objects[q+8+c]*x+objects[q+12+c]*y+objects[q+16+c]*z+(c===3?b[r]:0)
+   }
+  }
+  bind(3,transform);gl.texSubImage2D(T,0,0,0,width,Math.ceil(world.movable/256),gl.RGBA,gl.FLOAT,matrices)
+  stats.boats=boats;stats.whale=Array.from(bones.slice(0,3))
+ }
+ function orient(m,cam,view,clip){
+  gl.useProgram(m.p)
+  gl.uniform4f(m.eyeT,cam[0],cam[1],cam[2],t)
+  gl.uniform4f(m.front,view[0],view[1],view[2],clip)
+  gl.uniform4f(m.across,-view[3],-view[4],-view[5],tx)
+  gl.uniform4f(m.rise,view[6],view[7],view[8],ty)
+ }
+ let tx,ty
+ function choose(cam,b,mirror,cast){
+  head.fill(-1)
+  const ax=Math.sqrt(1+tx*tx),ay=Math.sqrt(1+ty*ty),o=objects
+  const level=quality*(mirror?.38:1),threshold=(mirror?.003:mobile?.0021:.0014)/quality
+  for(let j=0,i=0;j<world.objects;j++,i+=24){
+   const mode=o[i+1],mat=o[i+3],r=o[i+7],k=o[i]*3
+   let x=o[i+4],y=o[i+5],z=o[i+6],lod=0
+   if(cast){
+    if((mode!==0&&mode!==7&&mode!==9&&mode!==11)||r<.16||x+r< -76||x-r>210||y+r< -620||y-r> -240||mat===67)continue
+    if(r>.6&&mode===0)lod=1
+   }else{
+    if(mode===4){const off=o[i+23]<.5?288:960;x=bones[off];y=bones[off+1];z=bones[off+2]}
+    x-=cam[0];y-=cam[1];z-=cam[2]
+    const rad=r+((mode===0||mode===7)?.12:5.2),depth=x*b[0]+y*b[1]+z*b[2]
+    if(depth+rad<0||depth-rad>1930||Math.abs(x*b[3]+y*b[4]+z*b[5])>depth*tx+rad*ax||
+       Math.abs(x*b[6]+y*b[7]+z*b[8])>depth*ty+rad*ay)continue
+    const d=Math.sqrt(x*x+y*y+z*z),q=r/Math.max(1,d)
+    if(q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
+       mode===9&&d>(mirror?20:mobile?34:59)||mode===11&&d>(mirror?35:74)||
+       mat===67&&lods[k].count===6828&&d<61||mirror&&r<.15&&d>13)continue
+    if(q*level>.042&&d-r<173*level||r>32||d<9*level||mode===4||mode===13)lod=1
+    if(!mirror&&(q*level>.13&&d-r<68*level||mode===13||mode===4||mode===10||d<9*level))lod=2
+    if(mode===7&&d>32)lod=0
+    if(mirror&&(d>135||mode===7))lod=0
+   }
+   const id=lod===2&&lods[k+2]?k+2:lod&&lods[k+1]?k+1:k
+   next[j]=head[id];head[id]=j
+   group[id]=cast?0:mode===15||mat===372?2:mat>=350?1:0
+  }
+ }
+ function draw(kind,p){
+  for(const batch of packs.values()){
+   let n=0,base=refOffset
+   for(const item of batch.items){
+    const id=item.key
+    if(head[id]===-1||group[id]!==kind)continue
+    let start=base
+    for(let j=head[id];j>=0;j=next[j])refs[base++]=j
+    cs[n]=item.count;ns[n]=base-start;os[n]=item.first;refs[n]=start
+    faces+=cs[n]*ns[n]/3;n++
+   }
+   if(!n)continue
+   draws+=n;gl.bindVertexArray(batch.vao);bind(6,refTex)
+   if(multi)gl.texSubImage2D(T,0,0,0,width,Math.ceil(n/width),gl.RED_INTEGER,gl.UNSIGNED_INT,refs)
+   gl.texSubImage2D(T,0,0,refOffset/width,width,Math.ceil((base-refOffset)/width),gl.RED_INTEGER,gl.UNSIGNED_INT,refs,refOffset)
+   if(multi)multi.multiDrawElementsInstancedWEBGL(gl.TRIANGLES,cs,0,gl.UNSIGNED_INT,os,0,ns,0,n)
+   else for(let j=0;j<n;j++){
+    gl.uniform1i(p.uBase,refs[j])
+    gl.drawElementsInstanced(gl.TRIANGLES,cs[j],gl.UNSIGNED_INT,os[j],ns[j])
+   }
+  }
+ }
+ function quad(){gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)}
+ function scene(cam,b,mirror,clip){
+  use(mirror?reflection:main)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  choose(cam,b,mirror,false)
+  orient(solid,cam,b,clip);draw(0,solid)
+  orient(art,cam,b,clip);draw(1,art)
+  gl.depthMask(false);orient(sky,cam,b,clip);quad()
+  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(art.p);draw(2,art)
+  gl.disable(gl.BLEND);gl.depthMask(true)
+ }
+ function render(time){
+  t=time;faces=draws=0;animate()
+  const cam=player.eye,b=axes(player.yaw,player.pitch)
+  const plane=cam[0]>23&&cam[0]<100&&cam[1]>-340&&cam[1]<-262?.316:0
+  ty=Math.max(.616,Math.min(.98,.76*main.h/main.w));tx=ty*main.w/main.h
+  gl.enable(gl.DEPTH_TEST)
+  if(refreshShadow){
+   use(moon);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shadow.p);choose(cam,b,false,true);draw(0,shadow)
+   refreshShadow=false
+  }
+  const mirrored=b.slice();mirrored[2]*=-1;mirrored[8]*=-1
+  scene([cam[0],cam[1],2*plane-cam[2]],mirrored,true,plane-.04)
+  scene(cam,b,false,-100)
+  orient(water,cam,b,0);mip(reflection,0);quad()
+  gl.disable(gl.DEPTH_TEST)
+  use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()
+  use(null);gl.useProgram(finish.p);mip(light,1);bind(0,main.c);bind(2,main.d)
+  gl.uniform4f(finish.resInfo,1,1,0,0);quad()
+  stats.frames=++frames;stats.draws=draws;stats.faces=faces;stats.size=[main.w,main.h]
+  if(frames<=3||frames%120===0){const code=gl.getError();if(code)throw Error('WebGL '+code)}
+ }
+ return {world,player,stats,bones,render,resize,details,quality(s){quality=s*(mobile?.78:1);resize(s)}}
+}

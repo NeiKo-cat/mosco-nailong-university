@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#0b1830"><meta name="description" content="漫步月读街市，飞过长桥与海上鸟居，和蓝鲸一同迎接星降之夜。">
+<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css" rel="stylesheet"></head>
+<body class="menu waiting">
+<canvas id="ocean" aria-label="月读夜航三维世界"></canvas>
+<div id="veil"></div>
+<header>
+ <div id="brand"><img src="./crest.svg" alt="">鲸归镜海</div>
+ <button id="zone" class="inplay glass" title="选择地点" aria-label="选择地点"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button>
+ <nav>
+  <button class="circle" id="mute" title="关闭声音" aria-label="关闭声音"><i data-icon="sound"></i></button>
+  <button class="circle" id="settings" title="画质设置" aria-label="画质设置"><i data-icon="tune"></i></button>
+  <button class="circle" id="full" title="全屏" aria-label="全屏"><i data-icon="full"></i></button>
+  <button class="circle inplay" id="pause" title="暂停" aria-label="暂停"><i data-icon="pause"></i></button>
+ </nav>
+</header>
+<main id="cover">
+ <div class="kicker"><b></b> TSUKUYOMI <em>✦</em> NIGHT VOYAGE</div>
+ <h1>月读夜航<small>月海</small></h1>
+ <div class="loading"><div><span id="progress">正在展开星图</span><span id="percent">0%</span></div><progress value="0" max="100"></progress></div>
+ <div class="launch"><button id="start" disabled><i data-icon="sail"></i><span>开始漫游</span><i data-icon="arrow"></i></button>
+ <button id="places" class="glass"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button></div>
+</main>
+<footer><button id="help"><i data-icon="keys"></i>操作指南</button><span class="rule"></span><span id="tip">WASD 移动　·　鼠标环视　·　F 飞行</span></footer>
+<div id="hint" role="status"></div>
+<div id="dot" class="inplay"></div>
+<section id="touch" class="inplay">
+ <div id="stick"><b></b></div>
+ <button id="boost" class="circle" aria-label="加速"><i data-icon="boost"></i></button>
+ <button id="fly" class="glass"><i data-icon="wing"></i><span>飞行</span></button>
+ <button id="up" class="circle" aria-label="跳跃或上升"><i data-icon="up"></i></button>
+ <button id="down" class="circle" aria-label="下降"><i data-icon="down"></i></button>
+</section>
+<dialog><div class="dialogbar"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+ <div id="list"></div><div id="guide"></div>
+ <div id="preferences"><label>画面精度</label>
+ <div id="levels"><button>自动</button><button>流畅</button><button>精细</button></div>
+ <label for="volume">环境音量 <output>84%</output></label><input type="range" min="0" max="100" value="84" id="volume"></div>
+</dialog>
+<div id="error" hidden><h2>暂时无法进入月读</h2><p></p><button onclick="location.reload()">重新载入</button></div>
+<noscript>请在浏览器中开启 JavaScript 后再进入月读夜航。</noscript>
+<script src="./play.js" type="module"></script>
+</body></html>

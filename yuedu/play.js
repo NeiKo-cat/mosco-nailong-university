@@ -1,0 +1,221 @@
+import {openWorld} from './render.js'
+import {Sound} from './sound.js'
+const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
+const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0&&innerWidth<=1024&&matchMedia('(hover:none)').matches
+const small=touch||Math.min(innerWidth,innerHeight)<530
+const sound=new Sound()
+let game,p,ready=false,playing=false,played=false,origin=0,level=0,clock=3.3,hintTimer,held=null,joy=null,boost=false
+let previous=0,menuTime=0,startedAt=0,checks=0,quality=1,dirty=true,used=false
+const keys=new Set(),stick=[0,0]
+if(touch){body.classList.add('mobile');$('#tip').textContent='左侧移动 · 右侧环视'}
+const paths={
+ sound:'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q6 7 0 14',
+ mute:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6',
+ full:'M9 4H4v5M15 4h5v5M4 15v5h5m11-5v5h-5',
+ shrink:'M4 9h5V4m6 0v5h5M9 20v-5H4m16 0h-5v5',
+ tune:'M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M6 6a2 2 0 1 0 4 0a2 2 0 0 0-4 0M14 12a2 2 0 1 0 4 0a2 2 0 0 0-4 0M8 18a2 2 0 1 0 4 0a2 2 0 0 0-4 0',
+ pause:'M8 5v14m8-14v14',up:'M5 15l7-7 7 7',down:'M5 9l7 7 7-7',
+ close:'M5 5l14 14M5 19L19 5',boost:'M5 12l7-7 7 7M5 19l7-7 7 7',
+ pin:'M19 10c0 5-7 12-7 12S5 15 5 10a7 7 0 1 1 14 0 M14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
+ keys:'M2 5h20v14H2zM5 9h.2m3.1 0h.2m3.1 0h.2m3.1 0h.2m3.1 0h.2M5 12h.2m3.1 0h.2m3.1 0h.2m3.1 0h.2m3.1 0h.2M8 15h8',
+ wing:'M3 19l6-10 13-6-4 7-6 1 4 1-3 4-5-1 2 2z',
+ sail:'M2 15l20-3-5 7H7z M11 3v9l-7 1z M14 5l5 5-5 1zM3 21q4-2 9 0t9 0',
+ arrow:'M1 11h34L26 4M35 11l-5 4'}
+function icon(i,name){
+ i.innerHTML='<svg viewBox="'+(name==='arrow'?'0 0 36 20':'0 0 24 24')+'" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="'+(name==='pause'?3:1.55)+'"><path d="'+paths[name]+'"/></svg>'
+}
+document.querySelectorAll('[data-icon]').forEach(i=>icon(i,i.dataset.icon))
+function toast(s){const hint=$('#hint');hint.textContent=s;hint.classList.add('show');clearTimeout(hintTimer);hintTimer=setTimeout(()=>hint.classList.remove('show'),3000)}
+function fault(e){window.fault=String(e);ready=false;console.error(e);$('#error p').textContent=String(e).slice(0,250);$('#error').hidden=false;document.exitPointerLock?.();sound.stop()}
+function report(n,txt){$('#progress').textContent=txt;$('#percent').textContent=n+'%';$('progress').value=n}
+function reset(){
+ keys.clear();held=null;joy=null;boost=false;stick.fill(0);$('#stick b').style.transform=''
+ document.querySelectorAll('#touch .active').forEach(a=>a.classList.remove('active'))
+ if(p)p.v=[0,0,0]
+}
+function hud(){
+ body.classList.toggle('flying',p.fly);$('#fly span').textContent=p.fly?'落地':'飞行'
+ if($('#zone span').textContent!==p.zone)$('#zone span').textContent=p.zone
+}
+function fly(){if(!playing)return
+ const good=p.toggle();hud();toast(!good?'下方是水面，已返回上次步行处':p.fly?(touch?'自由飞行':'自由飞行　Q 下降 · E 上升'):'已落地')
+}
+function locate(i){
+ origin=i;used=true;p.visit(i);reset();sound.clear();hud();dirty=true
+ $('#places span').textContent=p.ports[i][0]
+}
+function mouse(){
+ if(touch||!playing||dlg.open||document.pointerLockElement||!canvas.requestPointerLock)return
+ try{canvas.requestPointerLock()?.catch(()=>{})}catch{}
+}
+function enter(){
+ if(!ready||dlg.open)return
+ if(!played)locate(origin)
+ playing=played=true;body.classList.remove('menu');body.classList.add('playing')
+ $('#start span').textContent='继续漫游'
+ previous=0;hud();mouse()
+ sound.start().then(()=>{if(sound.main)sound.main.gain.value=+$('#volume').value/100}).catch(()=>toast('浏览器音频未开启，请点击声音按钮重试'))
+ toast(touch?'左侧摇杆移动 · 右侧滑动环视':'WASD 移动　·　F 飞行　·　Esc 暂停')
+}
+function pause(){
+ if(!playing)return
+ playing=false;reset();sound.stop();document.exitPointerLock?.()
+ body.classList.remove('playing');body.classList.add('menu')
+ $('#hint').classList.remove('show');$('#places span').textContent=p.zone
+}
+function popup(id,title){
+ if(dlg.open)return
+ reset();document.exitPointerLock?.()
+ $('h2').textContent=title
+ for(const k of ['list','guide','preferences'])$('#'+k).hidden=id!==k
+ if(id==='list'){
+  const list=$('#list');list.replaceChildren()
+  for(let i=0;i<10;i++){
+   const a=document.createElement('button');a.classList.toggle('active',i===origin)
+   a.innerHTML='<small>'+String(i+1).padStart(2,'0')+'</small>'+p.ports[i][0]
+   a.onclick=()=>{locate(i);dlg.close();if(playing){mouse();toast(p.ports[i][0])}else if(played)enter()}
+   list.appendChild(a)
+  }
+ }
+ dlg.showModal()
+}
+$('#guide').innerHTML=(touch?[
+ ['左侧摇杆','前进、后退与横移'],['右侧滑动','转动视角'],['双箭头','按住加速'],['飞行 / 落地','切换漫游方式'],['上 / 下箭头','跳跃或升降'],['左上角地名','切换地点']
+]:[['W A S D','前进、后退与横移'],['鼠标 / 拖动','转动视角'],['Shift / 空格','加速 / 跳跃'],['F 或 Tab','飞行、落地'],['Q / E','下降 / 上升'],['1 – 9 / 0','切换地点 / 随鲸巡游'],['M / Esc','开关声音 / 暂停']]).map(([a,b])=>'<p><b>'+a+'</b>'+b+'</p>').join('')
+$('#start').onclick=enter;$('#pause').onclick=pause
+$('#places').onclick=$('#zone').onclick=()=>popup('list','选择地点')
+$('#help').onclick=()=>popup('guide','操作指南')
+$('#settings').onclick=()=>popup('preferences','画面与声音')
+$('#close').onclick=()=>dlg.close()
+dlg.addEventListener('click',e=>{if(e.target===dlg&&e.target===document.elementFromPoint(e.clientX,e.clientY)){
+ const b=dlg.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dlg.close()
+}})
+dlg.onclose=()=>{if(playing&&!touch)toast('点击画面继续环视')}
+$('#mute').onclick=()=>{
+ sound.enabled=!sound.enabled
+ icon($('#mute i'),sound.enabled?'sound':'mute')
+ $('#mute').title=$('#mute').ariaLabel=sound.enabled?'关闭声音':'打开声音'
+ if(!sound.enabled)sound.stop();else if(playing)sound.start()
+}
+$('#volume').oninput=e=>{const v=+e.target.value;$('output').textContent=v+'%';if(sound.main)sound.main.gain.value=v/100}
+if(!document.fullscreenEnabled)$('#full').hidden=true
+$('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器不支持全屏')}}
+document.onfullscreenchange=()=>{icon($('#full i'),document.fullscreenElement?'shrink':'full');$('#full').title=$('#full').ariaLabel=document.fullscreenElement?'退出全屏':'全屏'}
+function setQuality(v){
+ level=v;quality=v===1?.63:1
+ document.querySelectorAll('#levels button').forEach((b,i)=>b.classList.toggle('active',v===i))
+ game?.quality(quality);checks=startedAt=0;dirty=true
+}
+document.querySelectorAll('#levels button').forEach((b,i)=>b.onclick=()=>setQuality(i));setQuality(0)
+function jump(){if(!p.fly&&p.jump===0)p.vz=5.35}
+addEventListener('keydown',e=>{
+ if(dlg.open||!ready||e.ctrlKey||e.altKey||e.metaKey)return
+ const k=e.code
+ if(k==='Enter'&&!playing){e.preventDefault();enter();return}
+ if(!playing)return
+ if(['Space','Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(k))e.preventDefault()
+ if(e.repeat)return
+ keys.add(k)
+ if(k==='Escape'||k==='KeyP')pause()
+ if(k==='KeyF'||k==='Tab')fly()
+ if(k==='Space')jump()
+ if(k==='KeyM')$('#mute').click()
+ if(k==='Home')locate(0)
+ if(/^Digit/.test(k)){locate((Number(k.slice(-1))+9)%10);toast(p.ports[origin][0])}
+})
+addEventListener('keyup',e=>keys.delete(e.code))
+addEventListener('blur',reset)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();previous=0})
+document.addEventListener('pointerlockchange',()=>{
+ if(document.pointerLockElement===canvas)canvas.locked=true
+ else if(canvas.locked){canvas.locked=false;if(playing&&!dlg.open&&!document.hidden)pause()}
+})
+canvas.onpointerdown=e=>{
+ if(!playing||dlg.open||held||document.pointerLockElement)return
+ if(e.pointerType==='mouse')mouse()
+ if(!document.pointerLockElement){
+  held={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)
+ }
+}
+canvas.onpointermove=e=>{
+ if(!playing||dlg.open)return
+ if(held?.id===e.pointerId&&!document.pointerLockElement){
+  const rate=e.pointerType==='mouse'?.004:2.44/Math.min(innerWidth,innerHeight)
+  p.turn((e.clientX-held.x)*rate,(e.clientY-held.y)*rate);held.x=e.clientX;held.y=e.clientY
+ }
+}
+document.addEventListener('mousemove',e=>{
+ if(playing&&!dlg.open&&document.pointerLockElement===canvas)p.turn(e.movementX*.00218,e.movementY*.00218)
+})
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(held?.id===e.pointerId)held=null}
+$('#fly').onclick=fly
+for(const id of ['up','down','boost']){
+ const a=$('#'+id),key={up:'KeyE',down:'KeyQ',boost:'ShiftLeft'}[id]
+ a.onpointerdown=e=>{a.setPointerCapture(e.pointerId);a.classList.add('active');keys.add(key);if(id==='up')jump()}
+ a.onpointercancel=a.onlostpointercapture=a.onpointerup=()=>{keys.delete(key);a.classList.remove('active')}
+}
+const pad=$('#stick')
+pad.onpointerdown=e=>{if(joy!==null)return;joy=e.pointerId;pad.setPointerCapture(joy);pad.onpointermove(e)}
+pad.onpointermove=e=>{
+ if(e.pointerId!==joy)return
+ const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2
+ const d=Math.max(Math.hypot(dx,dy),r.width*.315)
+ stick[0]=dx/d;stick[1]=-dy/d
+ $('#stick b').style.transform='translate('+stick[0]*36+'px,'+(-stick[1]*36)+'px)'
+}
+pad.onpointerup=pad.onlostpointercapture=pad.onpointercancel=e=>{if(joy===e.pointerId){joy=null;stick.fill(0);$('#stick b').style.transform=''}}
+const key=(...ks)=>ks.some(k=>keys.has(k))?1:0
+function advance(dt){
+ const f=stick[1]+key('KeyW','ArrowUp')-key('KeyS','ArrowDown'),r=stick[0]+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
+ const air=key('KeyE','Space')-key('KeyQ'),fast=!!key('ShiftLeft','ShiftRight'),old=p.jump
+ let dist=0
+ const steps=Math.ceil(dt*90)
+ for(let i=0;i<steps;i++)dist+=p.move(dt/steps,f,r,air,fast)
+ return [dist,old>0&&p.jump===0]
+}
+function showScene(){
+ if(used||played)return
+ const portrait=innerWidth/innerHeight<.8
+ p.fly=true;p.x=portrait?-24:-16;p.y=portrait?-114:-109;p.z=portrait?5.2:8.7
+ p.yaw=portrait?1.222:1.438+Math.min(.30,innerWidth/innerHeight*.125)
+ p.pitch=portrait?.164:.473
+}
+function tick(now){
+ if(!ready)return
+ try{
+  if(!document.hidden&&!dlg.open&&(playing||dirty||!played&&now-menuTime>45)){
+   let dt=Math.max(.001,Math.min(.09,(now-previous)*.001||.016))
+   if(!previous)dt=.016
+   previous=menuTime=now
+   let stride
+   if(playing){clock+=dt;stride=advance(dt);hud()}
+   else if(!played){clock+=dt;showScene()}
+   game.render(clock);game.details();dirty=false
+   if(playing) sound.update(dt,p,game.bones,...stride)
+   if(level===0&&playing){
+    if(!startedAt)startedAt=now
+    checks++
+    if(now-startedAt>3200){
+     const fps=checks*1000/(now-startedAt)
+     let next=quality
+     if(fps<26)next=Math.max(.55,quality-.15)
+     if(fps>52)next=Math.min(1,quality+.075)
+     if(Math.abs(quality-next)>.01)game.quality(quality=next)
+     checks=startedAt=0
+    }
+   }
+  }
+  requestAnimationFrame(tick)
+ }catch(e){fault(e)}
+}
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fault('显卡暂时不可用，请重新载入页面。')})
+addEventListener('resize',()=>{if(game){game.resize();dirty=true}})
+try{
+ game=await openWorld(canvas,small,report);p=game.player
+ if(location.hash==='#qa')window.app={game,p,sound,get playing(){return playing},get clock(){return clock}}
+ const startId=Number(new URLSearchParams(location.search).get('place'))
+ if(Number.isInteger(startId)&&startId>=1&&startId<=10)locate(startId-1)
+ setQuality(level);showScene();game.render(clock);game.details();report(100,'月海已就绪')
+ ready=true;body.classList.remove('waiting');$('#start').disabled=false
+ requestAnimationFrame(tick)
+}catch(e){fault(e)}
