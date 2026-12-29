@@ -67,7 +67,7 @@ export function whales(t,out){
  }
 }
 export class Player{
- constructor(world,grid){this.ports=world.ports;this.grid=grid;this.safe=[30,-497,this.ground(30,-497)];this.visit(0)}
+ constructor(world,grid){this.ports=world.ports;this.grid=grid;this.spawnId=3;this.visit(this.spawnId)}
  ground(x,y){const i=Math.round(x*10+550),j=Math.round(y*10+5900)
   return i<0||i>=2200||j<0||j>=6300?0:this.grid[j*2200+i]*.001}
  reset(){this.v=[0,0,0];this.jump=this.vz=this.stride=this.bob=0}

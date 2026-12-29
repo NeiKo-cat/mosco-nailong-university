@@ -1,12 +1,12 @@
-import {openWorld} from './render.js?v=5'
+import {openWorld} from './render.js?v=6'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0&&innerWidth<=1024&&matchMedia('(hover:none)').matches
 const small=touch||Math.min(innerWidth,innerHeight)<530
 const sound=new Sound()
-let live,game,p,ready=false,playing=false,played=false,origin=0,level=touch?3:0,clock=3.3,hintTimer,held=null,joy=null,boost=false
-let previous=0,menuTime=0,startedAt=0,checks=0,quality=1,dirty=true,used=false
+let live,game,p,ready=false,playing=false,played=false,origin,level=touch?3:0,clock=3.3,hintTimer,held=null,joy=null,boost=false
+let previous=0,menuTime=0,startedAt=0,checks=0,quality=1,dirty=true
 const keys=new Set(),stick=[0,0],buttons=new Map()
 let sensitivity=135,slowWindows=0
 const notes=[
@@ -71,7 +71,7 @@ function fly(){if(!playing)return
  const good=p.toggle();hud();toast(!good?'下方是水面，已返回上次步行处':p.fly?(touch?'自由飞行':'自由飞行　Q 下降 · E 上升'):'已落地')
 }
 function locate(i){
- origin=i;used=true;p.visit(i);reset();sound.clear();hud();dirty=true
+ origin=i;p.visit(i);reset();sound.clear();hud();dirty=true
  $('#places span').textContent=p.ports[i][0]
 }
 function mouse(){
@@ -185,7 +185,7 @@ addEventListener('keydown',e=>{
  if(k==='KeyF'||k==='Tab')fly()
  if(k==='Space')jump()
  if(k==='KeyM')$('#mute').click()
- if(k==='Home')locate(0)
+ if(k==='Home')locate(p.spawnId)
  if(/^Digit/.test(k)){locate((Number(k.slice(-1))+9)%10);toast(p.ports[origin][0])}
 })
 addEventListener('keyup',e=>keys.delete(e.code))
@@ -258,12 +258,10 @@ function advance(dt){
  for(let i=0;i<steps;i++)dist+=p.move(dt/steps,f,r,air,fast)
  return [dist,old>0&&p.jump===0]
 }
-function showScene(){
- if(used||played)return
- const portrait=innerWidth/innerHeight<.8
- p.fly=true;p.x=portrait?-24:-16;p.y=portrait?-114:-109;p.z=portrait?5.2:8.7
- p.yaw=portrait?1.222:1.438+Math.min(.30,innerWidth/innerHeight*.125)
- p.pitch=portrait?.164:.473
+function loadDetails(){
+ // All 38 treads are in the base mesh. On phones, keep the first menu light
+ // and fetch the street only after entry or an explicit change of place.
+ if(!touch||played||p.id!==p.spawnId)game.details()
 }
 function tick(now){
  if(!ready)return
@@ -276,8 +274,8 @@ function tick(now){
    if(live.active){
     clock+=dt;stride=live.free?advance(dt):[0,false];live.frame()
    }else if(playing){clock+=dt;stride=advance(dt);hud()}
-   else if(!played){clock+=dt;showScene()}
-   game.render(clock,live.ready?live:null);game.details();dirty=false
+   else if(!played)clock+=dt
+   game.render(clock,live.ready?live:null);loadDetails();dirty=false
    if(playing) sound.update(dt,p,game.bones,...stride)
    if(level===0&&playing){
     if(!startedAt)startedAt=now
@@ -308,8 +306,8 @@ try{
  live=concert(game,sound,icon,reset,returnTown,toast)
  if(location.hash==='#qa')window.app={game,p,sound,live,get playing(){return playing},get clock(){return clock}}
  const startId=Number(new URLSearchParams(location.search).get('place'))
- if(Number.isInteger(startId)&&startId>=1&&startId<=10)locate(startId-1)
- setQuality(level);showScene();game.render(clock);game.details();report(100,'月海已就绪')
+ locate(Number.isInteger(startId)&&startId>=1&&startId<=p.ports.length?startId-1:p.spawnId)
+ setQuality(level);game.render(clock);loadDetails();report(100,'月海已就绪')
  ready=true;body.classList.remove('waiting');$('#concert').disabled=$('#start').disabled=false
  requestAnimationFrame(tick)
 }catch(e){fault(e)}
