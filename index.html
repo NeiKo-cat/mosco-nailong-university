@@ -4,15 +4,17 @@
 <base href="/yuedu/">
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0b1830"><meta name="description" content="漫步月读街市，飞过长桥与海上鸟居，和蓝鲸一同迎接星降之夜。">
-<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css?v=2" rel="stylesheet"></head>
+<meta name="theme-color" content="#0b1830"><meta name="description" content="漫步月读街市，飞过长桥与海上鸟居，和蓝鲸一同迎接星降之夜，或在云端看一场月读演唱会。">
+<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css?v=3" rel="stylesheet"></head>
 <body class="menu waiting">
 <canvas id="ocean" aria-label="月读夜航三维世界"></canvas>
 <div id="veil"></div>
 <header>
  <div id="brand"><img src="./crest.svg" alt="">鲸归镜海</div>
  <button id="zone" class="inplay glass" title="选择地点" aria-label="选择地点"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button>
+ <button id="leaveLive" class="glass liveUI"><i data-icon="back"></i>返回漫游</button>
  <nav>
+  <button id="showNow" class="inplay glass" title="开启演唱会 · F9" aria-label="开启演唱会"><i data-icon="wave"></i><span>演唱会</span></button>
   <button class="circle" id="mute" title="关闭声音" aria-label="关闭声音"><i data-icon="sound"></i></button>
   <button class="circle" id="settings" title="画质设置" aria-label="画质设置"><i data-icon="tune"></i></button>
   <button class="circle" id="full" title="全屏" aria-label="全屏"><i data-icon="full"></i></button>
@@ -23,8 +25,10 @@
  <div class="kicker"><b></b> TSUKUYOMI <em>✦</em> NIGHT VOYAGE</div>
  <h1>月读夜航<small>月海</small></h1>
  <div class="loading"><div><span id="progress">正在展开星图</span><span id="percent">0%</span></div><progress value="0" max="100"></progress></div>
- <div class="launch"><button id="start" disabled><i data-icon="sail"></i><span>开始漫游</span><i data-icon="arrow"></i></button>
+ <div class="launch"><div class="launchRow"><button id="start" disabled><i data-icon="sail"></i><span>开始漫游</span><i data-icon="arrow"></i></button>
  <button id="places" class="glass"><i data-icon="pin"></i><span>花纹灯路</span><i data-icon="down"></i></button></div>
+ <button id="concert" disabled><i data-icon="wave"></i><span>开启演唱会</span><b></b><small>LIVE　03:55</small><i data-icon="play"></i></button>
+ </div>
 </main>
 <footer><button id="help"><i data-icon="keys"></i>操作指南</button><span class="rule"></span><span id="tip">WASD 移动　·　鼠标环视　·　F 飞行</span></footer>
 <div id="hint" role="status"></div>
@@ -36,13 +40,25 @@
  <button id="up" class="circle" aria-label="跳跃或上升"><i data-icon="up"></i></button>
  <button id="down" class="circle" aria-label="下降"><i data-icon="down"></i></button>
 </section>
+<video id="film" playsinline webkit-playsinline disablepictureinpicture disableremoteplayback preload="none" aria-hidden="true"></video>
+<div id="liveStatus" class="liveUI" role="status" hidden></div>
+<section id="livebar" aria-label="演唱会放映控制" class="liveUI">
+ <button id="transport" aria-label="暂停" title="暂停"><i data-icon="pause"></i></button>
+ <div id="timebox">
+  <div id="act"><b></b><span>序幕</span><time><span id="elapsed">0:00</span> / 3:55</time></div>
+  <div id="scrub"><div><b></b></div><input type="range" min="0" step="0.01" max="234.56" value="0" id="timeline" aria-label="演唱会进度"></div>
+ </div>
+ <label id="lens"><i data-icon="cam"></i><select id="camera" aria-label="演唱会视角" title="切换视角 · C">
+  <option value="follow">导演跟拍</option><option value="stand">固定看台</option><option value="orbit">环绕舞台</option><option value="top">高空俯瞰</option><option value="free">自由飞行</option>
+ </select><i data-icon="down"></i></label>
+</section>
 <dialog><div class="dialogbar"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
  <div id="list"></div><div id="guide"></div>
  <div id="preferences"><label>画面精度</label>
  <div id="levels"><button>自动</button><button>流畅</button><button>精细</button></div>
- <label for="volume">环境音量 <output>84%</output></label><input type="range" min="0" max="100" value="84" id="volume"></div>
+ <label for="volume">总音量 <output>84%</output></label><input type="range" min="0" max="100" value="84" id="volume"></div>
 </dialog>
 <div id="error" hidden><h2>暂时无法进入月读</h2><p></p><button onclick="location.reload()">重新载入</button></div>
 <noscript>请在浏览器中开启 JavaScript 后再进入月读夜航。</noscript>
-<script src="./play.js?v=2" type="module"></script>
+<script src="./play.js?v=3" type="module"></script>
 </body></html>

@@ -20,8 +20,8 @@ export async function openWorld(canvas,mobile,report){
  const player=new Player(world,new Int16Array(floor)),fleet=new Fleet(world.boats)
  const multi=gl.getExtension('WEBGL_multi_draw'),hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
  const T=gl.TEXTURE_2D,F=gl.FRAMEBUFFER,VA=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER
- const keyLoc=['eyeT','front','across','rise','uBase','resInfo']
- const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7}
+ const keyLoc=['eyeT','front','across','rise','uBase','resInfo','showData','cue','origin','arena','rig','timing']
+ const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10}
  function shader(type,code,label){
   const s=gl.createShader(type)
   gl.shaderSource(s,code);gl.compileShader(s)
@@ -31,7 +31,7 @@ export async function openWorld(canvas,mobile,report){
  function program(v,f){
   const p=gl.createProgram()
   let vs=fx[v]
-  if(multi&&v!=='quad')vs=vs.replace('#version 300 es','#version 300 es\n#extension GL_ANGLE_multi_draw : require\n#define MULTI')
+  if(multi&&['vertex','shadow','sails'].includes(v))vs=vs.replace('#version 300 es','#version 300 es\n#extension GL_ANGLE_multi_draw : require\n#define MULTI')
   const a=shader(gl.VERTEX_SHADER,vs,v),b=shader(gl.FRAGMENT_SHADER,fx[f]||'#version 300 es\nprecision highp float;void main(){}',f)
   gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p)
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(f+' '+gl.getProgramInfoLog(p))
@@ -70,7 +70,7 @@ export async function openWorld(canvas,mobile,report){
   const ratio=Math.min(devicePixelRatio||1,mobile?1.45:1.6,Math.sqrt((mobile?700000:2500000)/(innerWidth*innerHeight)))*s
   let w=Math.max(64,Math.floor(innerWidth*ratio/8)*8),h=Math.max(64,Math.floor(innerHeight*ratio/8)*8)
   if(main?.w===w&&main.h===h)return
-  for(let f of [main,reflection,light])if(f){gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
+  for(let f of [main,reflection,light])if(f){if(f.city)gl.deleteTexture(f.city);gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
   canvas.width=w;canvas.height=h
   const m=mobile?4:3
   main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true);light=frame(w/2,h/2,false)
@@ -148,6 +148,7 @@ export async function openWorld(canvas,mobile,report){
  }
  function orient(m,cam,view,clip){
   gl.useProgram(m.p)
+  if(m.showData)gl.uniform4f(m.showData,show?1:0,show?.time||0,show?.pulse||0,0)
   gl.uniform4f(m.eyeT,cam[0],cam[1],cam[2],t)
   gl.uniform4f(m.front,view[0],view[1],view[2],clip)
   gl.uniform4f(m.across,-view[3],-view[4],-view[5],tx)
@@ -207,6 +208,71 @@ export async function openWorld(canvas,mobile,report){
   }
  }
  function quad(){gl.bindVertexArray(null);gl.drawArrays(gl.TRIANGLES,0,3)}
+ let venue,show
+ function prepareConcert(data){
+  if(venue)return
+  Object.assign(fx,data.fx)
+  const live=program('stage','led'),mist=program('quad','mist'),graded=program('quad','graded')
+  const panel=()=>tex(8,1280,720,gl.RGBA8,gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR)
+  const title=document.createElement('canvas');title.width=1280;title.height=720
+  const g=title.getContext('2d')
+  g.fillStyle='#050a16';g.fillRect(0,0,1280,720);g.strokeStyle='#7c705b';g.lineWidth=2
+  for(const radius of [290,264,127]){
+   g.beginPath()
+   if(radius===127)g.arc(640,272,radius,Math.PI*70/180,Math.PI*310/180)
+   else g.arc(640,360,radius,0,Math.PI*2)
+   g.stroke()
+  }
+  g.fillStyle='#ffdfb4';g.textAlign='center';g.textBaseline='middle'
+  g.font='bold 86px SimSun,serif';g.fillText('超 时 空 辉 夜 姬 ！',640,326)
+  g.font='bold 29px "Segoe UI",sans-serif';g.fillText('T S U K U Y O M I      L I V E',640,439)
+  const logo=panel();gl.texSubImage2D(T,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,title);mip({c:logo},9)
+  const film=panel();mip({c:film},8)
+  venue={live,mist,graded,film,last:-1}
+ }
+ function updateFilm(){
+  const video=show.video,frame=Math.floor(video.currentTime*30)
+  if(video.readyState>=2&&!video.seeking&&venue.last!==frame){
+   bind(8,venue.film)
+   gl.texSubImage2D(T,0,0,0,gl.RGBA,gl.UNSIGNED_BYTE,video)
+   mip({c:venue.film},8)
+   venue.last=frame
+  }
+ }
+ function drawVenue(cam,b,mirror,clip){
+  const {live,mist}=venue,{time,pulse,rig}=show,concert=time<221.25,target=mirror?reflection:main
+  // Keep an HDR copy for the opening haze. Both cameras see the same fog field.
+  if(time<6){
+   if(!target.city)target.city=tex(10,target.w,target.h,hdr?gl.RGBA16F:gl.RGBA8,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,gl.RGBA)
+   bind(10,target.city);gl.copyTexSubImage2D(T,0,0,0,0,0,target.w,target.h)
+  }else if(target.city){gl.deleteTexture(target.city);target.city=null}
+  gl.bindVertexArray(null);orient(live,cam,b,clip)
+  gl.uniform4f(live.arena,178,-497,143,1);gl.uniform4f(live.rig,rig[0],rig[1],0,0)
+  const emit=(mode,count)=>{
+   gl.uniform4f(live.cue,time,pulse,mode,concert?1:0)
+   gl.drawArrays(gl.TRIANGLES,0,6*count);draws++;faces+=count*2
+  }
+  emit(0,1);emit(1,4);emit(2,1);emit(3,concert?48:12);emit(4,256*5)
+  emit(5,320);emit(6,(concert?56:40)*6);emit(7,concert?56:80)
+  if(concert)emit(18,28*6);else emit(8,48)
+  emit(9,4*77)
+  if(!mirror){
+   gl.depthMask(false);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE)
+   emit(13,864*64);emit(14,1850);emit(10,concert?72:106);emit(11,concert?56:80);emit(12,3900)
+   if(concert){
+    emit(15,56);emit(17,40);emit(19,28);emit(20,16);emit(22,256*3)
+    if(time>=36&&time<112||time>=141.32&&time<147.17)emit(23,224)
+    if(time>=67.2&&time<73.7)emit(21,96)
+   }
+   if(time>=66&&time<=75)emit(16,3750)
+   gl.disable(gl.BLEND);gl.depthMask(true)
+  }
+  if(time<6){
+   gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)
+   orient(mist,cam,b,clip);gl.uniform4f(mist.origin,178,-497,168,time);quad()
+   gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)
+  }
+ }
  function scene(cam,b,mirror,clip){
   use(mirror?reflection:main)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
@@ -216,12 +282,14 @@ export async function openWorld(canvas,mobile,report){
   gl.depthMask(false);orient(sky,cam,b,clip);quad()
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(art.p);draw(2,art)
   gl.disable(gl.BLEND);gl.depthMask(true)
+  if(show)drawVenue(cam,b,mirror,clip)
  }
- function render(time){
+ function render(time,live=null){
+  show=live;if(show)updateFilm()
   t=time;faces=draws=0;animate()
   const cam=player.eye,b=axes(player.yaw,player.pitch)
   const plane=cam[0]>23&&cam[0]<100&&cam[1]>-340&&cam[1]<-262?.316:0
-  ty=Math.max(.616,Math.min(.98,.76*main.h/main.w));tx=ty*main.w/main.h
+  ty=show?show.lens*Math.max(1,Math.min(2.15,1.47*main.h/main.w)):Math.max(.616,Math.min(.98,.76*main.h/main.w));tx=ty*main.w/main.h
   gl.enable(gl.DEPTH_TEST)
   if(refreshShadow){
    use(moon);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shadow.p);choose(cam,b,false,true);draw(0,shadow)
@@ -233,10 +301,12 @@ export async function openWorld(canvas,mobile,report){
   orient(water,cam,b,0);mip(reflection,0);quad()
   gl.disable(gl.DEPTH_TEST)
   use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()
-  use(null);gl.useProgram(finish.p);mip(light,1);bind(0,main.c);bind(2,main.d)
-  gl.uniform4f(finish.resInfo,1,1,0,0);quad()
+  const finalPass=show?venue.graded:finish
+  use(null);gl.useProgram(finalPass.p);mip(light,1);bind(0,main.c);bind(2,main.d)
+  if(show)gl.uniform4fv(finalPass.timing,show.grade)
+  gl.uniform4f(finalPass.resInfo,1,1,show?.mode==='follow'&&show.time<221.25?1:0,show?.time||0);quad()
   stats.frames=++frames;stats.draws=draws;stats.faces=faces;stats.size=[main.w,main.h]
   if(frames<=3||frames%120===0){const code=gl.getError();if(code)throw Error('WebGL '+code)}
  }
- return {world,player,stats,bones,render,resize,details,quality(s){quality=s*(mobile?.78:1);resize(s)}}
+ return {world,player,stats,bones,prepareConcert,render,resize,details,quality(s){quality=s*(mobile?.78:1);resize(s)}}
 }
