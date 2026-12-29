@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=3'
-const get=async f=>{const r=await fetch('./data/'+f+(f==='world.json'?'?v=6':'?v=5'));if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=7');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -21,7 +21,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  const multi=gl.getExtension('WEBGL_multi_draw'),hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
  const T=gl.TEXTURE_2D,F=gl.FRAMEBUFFER,VA=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER
  const keyLoc=['eyeT','front','across','rise','uBase','resInfo','showData','cue','origin','arena','rig','timing']
- const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10}
+ const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10,lanternAtlas:11}
  function shader(type,code,label){
   const s=gl.createShader(type)
   gl.shaderSource(s,code);gl.compileShader(s)
@@ -123,9 +123,37 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.bindBuffer(I,gl.createBuffer());gl.bufferData(I,indices,gl.STATIC_DRAW);gl.bindVertexArray(null)
   packs.set(chunk.name,batch);refreshShadow=true
  }
+ // Keep the original phone startup footprint. Decode one shared atlas on approach.
+ const album=tex(11,1,1,gl.RGBA8,gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR,new Uint8Array([28,21,39,255]))
+ let galleryPending=false,galleryRetry=0
+ function loadGallery(){
+  if(stats.gallery||galleryPending||performance.now()<galleryRetry)return
+  galleryPending=true
+  const small=mobile||gl.getParameter(gl.MAX_TEXTURE_SIZE)<3840
+  const poster=new Image()
+  poster.decoding='async'
+  poster.onerror=()=>{galleryPending=false;galleryRetry=performance.now()+12000;failures.add('gallery')}
+  poster.onload=()=>{
+   try{
+    if(gl.isContextLost())return
+    bind(11,album)
+    gl.texImage2D(T,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,poster)
+    gl.texParameteri(T,gl.TEXTURE_MAX_LEVEL,5)
+    gl.generateMipmap(T);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
+    stats.gallery=[poster.naturalWidth,poster.naturalHeight]
+    failures.delete('gallery')
+   }catch(e){poster.onerror();console.warn('映窗',e)}
+   finally{poster.onload=poster.onerror=null;galleryPending=false}
+  }
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=7'
+ }
  function details(){
   const y=player.y
   const seq=y>-220?['bay','lanterns']:y>-370?['shore','street','bay']:['street','market']
+  if(y< -419){
+   if(packs.has('laneway'))loadGallery()
+   else seq.unshift('laneway')
+  }
   if(loading.size)return
   for(const k of seq){
    if(packs.has(k)||failures.has(k))continue
@@ -170,6 +198,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   const level=quality*(mirror?.38:1),threshold=(mirror?.003:mobile&&!high?.0021:.0014)/quality
   for(let j=0,i=0;j<world.objects;j++,i+=24){
    const mode=o[i+1],mat=o[i+3],r=o[i+7],k=o[i]*3
+   if(!lods[k])continue
    let x=o[i+4],y=o[i+5],z=o[i+6],lod=0
    if(cast){
     if((mode!==0&&mode!==7&&mode!==9&&mode!==11)||r<.16||x+r< -76||x-r>210||y+r< -620||y-r> -240||mat===67)continue
@@ -181,11 +210,12 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
     if(depth+rad<0||depth-rad>1930||Math.abs(x*b[3]+y*b[4]+z*b[5])>depth*tx+rad*ax||
        Math.abs(x*b[6]+y*b[7]+z*b[8])>depth*ty+rad*ay)continue
     const d=Math.sqrt(x*x+y*y+z*z),q=r/Math.max(1,d)
-    if(q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
+    if(mat===337&&d-r>(mirror?28:mobile?42:63)||q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
        mode===9&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
        mat===67&&lods[k].count===6828&&d<61||mirror&&r<.15&&d>13)continue
     if(q*level>.042&&d-r<173*level||r>32||d<9*level||mode===4||mode===13)lod=1
     if(!mirror&&(q*level>.13&&d-r<68*level||mode===13||mode===4||mode===10||d<9*level))lod=2
+    if(!mirror&&d-r<36&&(mat===189||mat===200||mat===204)&&r>48&&Math.abs(o[i+5]+497)<1)lod=2
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }
