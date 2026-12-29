@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=3'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=7');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=8');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -21,7 +21,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  const multi=gl.getExtension('WEBGL_multi_draw'),hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
  const T=gl.TEXTURE_2D,F=gl.FRAMEBUFFER,VA=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER
  const keyLoc=['eyeT','front','across','rise','uBase','resInfo','showData','cue','origin','arena','rig','timing']
- const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10,lanternAtlas:11}
+ const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10,lanternAtlas:11,pavingMirror:12}
  function shader(type,code,label){
   const s=gl.createShader(type)
   gl.shaderSource(s,code);gl.compileShader(s)
@@ -123,7 +123,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.bindBuffer(I,gl.createBuffer());gl.bufferData(I,indices,gl.STATIC_DRAW);gl.bindVertexArray(null)
   packs.set(chunk.name,batch);refreshShadow=true
  }
- // Keep the original phone startup footprint. Decode one shared atlas on approach.
+ // The entrance is part of the base mesh. Decode one shared texture after first paint.
  const album=tex(11,1,1,gl.RGBA8,gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR,new Uint8Array([28,21,39,255]))
  let galleryPending=false,galleryRetry=0
  function loadGallery(){
@@ -145,15 +145,13 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=7'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=8'
  }
  function details(){
   const y=player.y
   const seq=y>-220?['bay','lanterns']:y>-370?['shore','street','bay']:['street','market']
-  if(y< -419){
-   if(packs.has('laneway'))loadGallery()
-   else seq.unshift('laneway')
-  }
+  if(y< -365)loadGallery()
+  if(y< -419)seq.unshift('laneway')
   if(loading.size)return
   for(const k of seq){
    if(packs.has(k)||failures.has(k))continue
@@ -312,11 +310,14 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)
   }
  }
+ let pavingPlane=0
  function scene(cam,b,mirror,clip){
   use(mirror?reflection:main)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   choose(cam,b,mirror,false)
-  orient(solid,cam,b,clip);draw(0,solid)
+  orient(solid,cam,b,clip)
+  if(!mirror&&pavingPlane)gl.uniform4f(solid.showData,0,0,0,pavingPlane)
+  draw(0,solid)
   orient(art,cam,b,clip);draw(1,art)
   gl.depthMask(false);orient(sky,cam,b,clip);quad()
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(art.p);draw(2,art)
@@ -335,9 +336,14 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    refreshShadow=false
   }
   const mirrored=b.slice();mirrored[2]*=-1;mirrored[8]*=-1
-  scene([cam[0],cam[1],2*plane-cam[2]],mirrored,true,plane-.04)
+  pavingPlane=!show&&cam[1]<-401.1&&cam[1]>-510&&cam[0]>-14&&cam[0]<139&&cam[2]>12.55&&cam[2]<20?12.25:0
+  const reflected=pavingPlane?pavingPlane+.078:plane
+  bind(12,album)
+  scene([cam[0],cam[1],2*reflected-cam[2]],mirrored,true,reflected-.04)
+  if(pavingPlane)mip(reflection,12)
   scene(cam,b,false,-100)
-  orient(water,cam,b,0);mip(reflection,0);quad()
+  orient(water,cam,b,0);if(pavingPlane)bind(0,reflection.c);else mip(reflection,0);quad()
+  if(!frames&&cam[1]<-365)loadGallery()
   gl.disable(gl.DEPTH_TEST)
   use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()
   const finalPass=show?venue.graded:finish
