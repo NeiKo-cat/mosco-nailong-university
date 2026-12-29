@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=2'
-const get=async f=>{const r=await fetch('./data/'+f);if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=5');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
