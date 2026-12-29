@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=4'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=12');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=13');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -153,7 +153,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=12'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=13'
  }
  function details(){
   const y=player.y
@@ -266,6 +266,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
     }
     if(mobile&&mirror&&mode===0&&d-r>18&&r<50)lod=0
     if(tag>=761&&tag<=766)lod=d-r<(mirror?9:mobile?(high?31:21):44)?1:0
+    if(tag>=771&&tag<=779)lod=d-r<(mirror?9:mobile?(high?27:17):42)?1:0
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }

@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=12'
+import {openWorld} from './render.js?v=13'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -137,7 +137,27 @@ $('#guide').innerHTML=(touch?[
 $('#start').onclick=enter;$('#pause').onclick=pause
 $('#places').onclick=$('#zone').onclick=()=>popup('list','选择地点')
 $('#help').onclick=()=>popup('guide','操作指南')
-$('#settings').onclick=()=>popup('preferences','画面与声音')
+const settings=$('#settings')
+let settingsTap,settingsFallback
+settings.onclick=()=>{clearTimeout(settingsFallback);popup('preferences','画面与声音')}
+// A touch browser may suppress the first synthesized click after panning
+// the 3D canvas. Honour a stationary tap on this button, once only.
+if(touch){
+ settings.onpointerdown=e=>{
+  if(e.pointerType==='touch'&&e.isPrimary)settingsTap={id:e.pointerId,x:e.clientX,y:e.clientY}
+ }
+ settings.onpointermove=e=>{
+  if(settingsTap?.id===e.pointerId&&Math.hypot(e.clientX-settingsTap.x,e.clientY-settingsTap.y)>10)settingsTap=null
+ }
+ settings.onpointercancel=e=>{if(settingsTap?.id===e.pointerId)settingsTap=null}
+ settings.onpointerup=e=>{
+  if(settingsTap?.id!==e.pointerId)return
+  const tap=settingsTap;settingsTap=null
+  if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>10||!settings.contains(document.elementFromPoint(e.clientX,e.clientY)))return
+  clearTimeout(settingsFallback)
+  settingsFallback=setTimeout(()=>{if(!dlg.open&&!document.hidden)settings.click()},65)
+ }
+}
 $('#close').onclick=()=>dlg.close()
 dlg.addEventListener('click',e=>{if(e.target===dlg&&e.target===document.elementFromPoint(e.clientX,e.clientY)){
  const b=dlg.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)dlg.close()
