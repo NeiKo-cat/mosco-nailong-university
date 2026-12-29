@@ -214,3 +214,41 @@ body:not(.mobile) .phoneOnly{display:none}
  .mobile #levels{gap:4px}
  .mobile #levels button{font-size:12px}
 }
+
+/* One in-engine contact sheet. The album is only fetched when opened. */
+dialog.atlas{width:min(1188px,94vw);max-width:calc(100vw - 16px - env(safe-area-inset-left) - env(safe-area-inset-right));max-height:90dvh;overscroll-behavior:contain;padding:0 22px 22px;background:linear-gradient(165deg,#122741fa,#071327fc);scrollbar-width:thin;scrollbar-color:#819ab8 transparent}
+.atlas .dialogbar{position:sticky;top:0;z-index:2;margin:0 -1px 12px;padding:15px 0 13px;background:#12243c;border-bottom:1px solid #d7ca983b;gap:15px}
+.atlas h2{display:flex;align-items:center;gap:13px;font-weight:600;white-space:nowrap}
+.atlas h2:before{content:'';width:21px;height:21px;border-radius:50%;box-shadow:inset 6px -3px 0 #f6dba5;transform:rotate(-14deg)}
+.atlas h2:after{content:'十五景';font:13px var(--ui);color:#a6d7e4;letter-spacing:.16em}
+.atlas #close{width:40px;height:40px;flex-shrink:0}
+.atlas #festivalJump{margin-left:auto;padding:9px 15px;gap:7px;color:var(--gold);font-weight:600;letter-spacing:.08em;border:1px solid #f0cc9180;border-radius:5px;background:#3e2237}
+.atlas #festivalJump span{color:#ffeaba}
+.atlas #list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.atlas #list button{position:relative;isolation:isolate;display:flex;justify-content:flex-end;align-items:flex-start;flex-direction:column;gap:4px;min-width:0;aspect-ratio:16/10;width:100%;padding:10px 12px;text-align:left;color:white;border:1px solid #9fbaca3d;border-radius:6px;overflow:hidden;background:#10243a;scroll-margin-top:85px}
+.atlas #list button:before,.atlas #list button:after{content:'';position:absolute;inset:0;pointer-events:none;z-index:-1}
+.atlas #list button:before{background:url('./data/guide.jpg?v=14') var(--frame) / 300% 500% no-repeat;transition:transform .32s}
+.atlas #list button:after{background:linear-gradient(180deg,#0d102038,transparent 30%,#060c1dba 67%,#040c1bf7)}
+.atlas #list button.active,.atlas #list button:is(:hover,:focus-visible){border-color:var(--gold);outline:1px solid #eed397;outline-offset:-1px}
+.atlas #list button.active strong{color:var(--gold)}
+.atlas #list small,.atlas #list em{position:absolute;top:8px;padding:4px 7px;line-height:1;letter-spacing:.05em;border-radius:2px}
+.atlas #list small{left:8px;color:#fff2c7;background:#071627dc;font:14px Georgia}
+.atlas #list em{right:8px;background:#8c2442e6;color:#fff1e2;font:11px var(--ui)}
+.atlas #list strong{font-size:clamp(16px,1.4vw,19px);letter-spacing:.06em;line-height:1.25}
+.atlas #list span{font-size:clamp(12px,1.03vw,14px);color:#e2e9f4;line-height:1.35}
+@media(hover:hover){.atlas #list button:hover:before{transform:scale(1.055)}.atlas #festivalJump:hover{background:#73324a}}
+@media(max-width:1080px){.atlas #list{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}}
+@media(max-width:860px){.atlas #list{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:630px){
+ dialog.atlas{padding:0 10px 12px;width:96vw}
+ .atlas #list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .atlas #list button{aspect-ratio:1.43;padding:8px;gap:3px}
+ .atlas #list strong{font-size:15px}.atlas #list span{font-size:11px}
+ .atlas #list small,.atlas #list em{top:6px;padding:3px 5px}
+ .atlas h2{font-size:20px;gap:7px}.atlas h2:after{display:none}
+ .atlas .dialogbar{gap:6px;margin-bottom:9px;padding:7px 0}
+ .atlas #festivalJump{font-size:12px;padding:9px 10px}
+}
+@media(max-width:358px){.atlas h2:before{display:none}.atlas #list button{min-height:108px}.atlas #list span{font-size:10px}.atlas #list em{font-size:10px}}
+@media(max-height:520px){dialog.atlas{max-height:94dvh;padding:0 12px 10px}.atlas .dialogbar{padding:3px 0;margin-bottom:6px}.atlas h2{font-size:19px}.atlas #festivalJump{padding:6px 12px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.atlas #list button:before{transition:none}}

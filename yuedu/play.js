@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=13'
+import {openWorld} from './render.js?v=14'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -113,27 +113,37 @@ function pause(){
  body.classList.remove('playing');body.classList.add('menu')
  $('#hint').classList.remove('show');$('#places span').textContent=p.zone
 }
+const postcards=["沿发光石纹穿过东市","掀开暖帘挑一碟和果子","仰望鲸影掠过重檐","从第十九级走向灯街","听风铃响过水池与垂樱","临窗坐看月光落进茶盏","沿桥灯一路走向海上","在朱红梁下看月升","飞越千家暖窗与星海","跟随蓝鲸绕过鸟居","穿过灯笼去看天文钟","逛过团子摊和刨冰屋","在格窗下看双鲤与梅枝","从垂樱走到彩伞下","登上高台俯瞰层层屋瓦"]
 function popup(id,title){
  checks=startedAt=slowWindows=0
  if(dlg.open)return
  if(live?.active)live.interrupt()
  reset();releaseMouse()
- $('h2').textContent=title
+ const album=id==='list'
+ dlg.classList.toggle('atlas',album)
+ $('h2').textContent=album?'夜游图鉴':title
+ $('#festivalJump').hidden=!album
  for(const k of ['list','guide','preferences'])$('#'+k).hidden=id!==k
  if(id==='list'){
   const list=$('#list');list.replaceChildren()
   for(let i=0;i<p.ports.length;i++){
    const a=document.createElement('button');a.classList.toggle('active',i===origin)
-   a.innerHTML='<small>'+(i===10?'J':String(i+1).padStart(2,'0'))+'</small>'+p.ports[i][0]
+   const title=p.ports[i][0],no=String(i+1).padStart(2,'0')
+   a.style.setProperty('--frame',(i%3)*50+'% '+Math.floor(i/3)*25+'%')
+   a.setAttribute('aria-label',no+' '+title+'，'+postcards[i])
+   a.setAttribute('aria-current',i===origin?'location':'false')
+   a.innerHTML='<small>'+no+'</small>'+(i>10?'<em>宵月祭</em>':'')+'<strong>'+title+'</strong><span>'+postcards[i]+'</span>'
    a.onclick=()=>{locate(i);dlg.close();if(playing){mouse();toast(p.ports[i][0])}else if(played)enter()}
    list.appendChild(a)
   }
  }
  dlg.showModal()
+ dlg.scrollTop=0
 }
+$('#festivalJump').onclick=()=>$('#list button:nth-child(12)').click()
 $('#guide').innerHTML=(touch?[
  ['左侧摇杆','前进、后退与横移'],['右侧滑动','转动视角'],['双箭头','按住加速，滑动同时转向'],['飞行 / 落地','切换漫游方式'],['上 / 下箭头','跳跃或升降'],['左上角地名','切换地点'],['演唱会','点击声波图标进入 · 底部可切视角']
-]:[['W A S D','前进、后退与横移'],['鼠标 / 拖动','转动视角'],['Shift / 空格','加速 / 跳跃'],['F 或 Tab','飞行、落地'],['Q / E','下降 / 上升'],['1 – 9 / 0','切换地点 / 随鲸巡游'],['M / Esc','开关声音 / 暂停'],['F9','进入或退出演唱会'],['演出中','空格暂停 · 左右快进退 · C 换机位 · F 飞行']]).map(([a,b])=>'<p><b>'+a+'</b>'+b+'</p>').join('')
+]:[['W A S D','前进、后退与横移'],['鼠标 / 拖动','转动视角'],['Shift / 空格','加速 / 跳跃'],['F 或 Tab','飞行、落地'],['Q / E','下降 / 上升'],['1 – 9 / 0','切换地点 / 随鲸巡游'],['J / K','月影横丁 / 祭典摊街'],['M / Esc','开关声音 / 暂停'],['F9','进入或退出演唱会'],['演出中','空格暂停 · 左右快进退 · C 换机位 · F 飞行']]).map(([a,b])=>'<p><b>'+a+'</b>'+b+'</p>').join('')
 $('#start').onclick=enter;$('#pause').onclick=pause
 $('#places').onclick=$('#zone').onclick=()=>popup('list','选择地点')
 $('#help').onclick=()=>popup('guide','操作指南')
@@ -212,6 +222,7 @@ addEventListener('keydown',e=>{
  if(k==='Space')jump()
  if(k==='KeyM')$('#mute').click()
  if(k==='Home')locate(p.spawnId)
+ if(k==='KeyK'&&p.ports.length>11){locate(11);toast(p.ports[11][0]);return}
  if(k==='KeyJ'&&p.ports.length>10){locate(10);toast(p.ports[10][0]);return}
  if(/^Digit/.test(k)){locate((Number(k.slice(-1))+9)%10);toast(p.ports[origin][0])}
 })

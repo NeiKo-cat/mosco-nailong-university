@@ -5,7 +5,7 @@
 <meta name="robots" content="noindex, nofollow">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b1830"><meta name="description" content="漫步月读街市，飞过长桥与海上鸟居，和蓝鲸一同迎接星降之夜，或在云端看一场月读演唱会。">
-<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css?v=4" rel="stylesheet"></head>
+<link rel="preload" as="image" href="./poster.jpg"><title>月读夜航 · 鲸归镜海</title><link rel="icon" href="./crest.svg"><link href="./screen.css?v=5" rel="stylesheet"></head>
 <body class="menu waiting">
 <canvas id="ocean" aria-label="月读夜航三维世界"></canvas>
 <div id="veil"></div>
@@ -52,7 +52,7 @@
   <option value="follow">导演跟拍</option><option value="stand">固定看台</option><option value="orbit">环绕舞台</option><option value="top">高空俯瞰</option><option value="free">自由飞行</option>
  </select><i data-icon="down"></i></label>
 </section>
-<dialog><div class="dialogbar"><h2></h2><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
+<dialog><div class="dialogbar"><h2></h2><button hidden id="festivalJump">去逛宵月祭<span aria-hidden="true">↗</span></button><button id="close" aria-label="关闭"><i data-icon="close"></i></button></div>
  <div id="list"></div><div id="guide"></div>
  <div id="preferences"><div id="qualityTitle">画面精度 <output id="pixels" class="phoneOnly"></output></div>
  <div id="levels"><button>自动</button><button>流畅</button><button>精细</button><button class="phoneOnly" id="ultra">超清</button></div>
@@ -65,5 +65,5 @@
 </dialog>
 <div id="error" hidden><h2>暂时无法进入月读</h2><p></p><button onclick="location.reload()">重新载入</button></div>
 <noscript>请在浏览器中开启 JavaScript 后再进入月读夜航。</noscript>
-<script src="./play.js?v=13" type="module"></script>
+<script src="./play.js?v=14" type="module"></script>
 </body></html>
