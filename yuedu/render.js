@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=3'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=8');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=9');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -145,7 +145,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=8'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=9'
  }
  function details(){
   const y=player.y
@@ -209,11 +209,18 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
        Math.abs(x*b[6]+y*b[7]+z*b[8])>depth*ty+rad*ay)continue
     const d=Math.sqrt(x*x+y*y+z*z),q=r/Math.max(1,d)
     if(mat===337&&d-r>(mirror?28:mobile?42:63)||q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
-       mode===9&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
-       mat===67&&lods[k].count===6828&&d<61||mirror&&r<.15&&d>13)continue
+       mode===9&&o[i+23]!==721&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
+       o[i+23]===722&&d>(mirror?16:mobile?25:32)||o[i+23]===711&&d>(mirror?15:38)||mirror&&r<.15&&d>13)continue
     if(q*level>.042&&d-r<173*level||r>32||d<9*level||mode===4||mode===13)lod=1
     if(!mirror&&(q*level>.13&&d-r<68*level||mode===13||mode===4||mode===10||d<9*level))lod=2
     if(!mirror&&d-r<36&&(mat===189||mat===200||mat===204)&&r>48&&Math.abs(o[i+5]+497)<1)lod=2
+    // Every tree tier includes branches and a perforated silhouette. No stacked legacy crowns.
+    const tag=o[i+23]
+    if(tag===721||tag===710){
+     const near=(tag===721?13:11)*(mobile?(high?.91:.57):1)
+     const mid=(tag===721?42:31)*(mobile?(high?.85:.66):1)
+     lod=!mirror&&d-r<near?2:d-r<mid*(mirror?.45:1)?1:0
+    }
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }
