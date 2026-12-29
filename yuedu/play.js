@@ -1,13 +1,39 @@
-import {openWorld} from './render.js?v=3'
+import {openWorld} from './render.js?v=4'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0&&innerWidth<=1024&&matchMedia('(hover:none)').matches
 const small=touch||Math.min(innerWidth,innerHeight)<530
 const sound=new Sound()
-let live,game,p,ready=false,playing=false,played=false,origin=0,level=0,clock=3.3,hintTimer,held=null,joy=null,boost=false
+let live,game,p,ready=false,playing=false,played=false,origin=0,level=touch?3:0,clock=3.3,hintTimer,held=null,joy=null,boost=false
 let previous=0,menuTime=0,startedAt=0,checks=0,quality=1,dirty=true,used=false
-const keys=new Set(),stick=[0,0]
+const keys=new Set(),stick=[0,0],buttons=new Map()
+let sensitivity=135,slowWindows=0
+const notes=[
+ '自动高清 · 根据流畅度调整分辨率，稳定后恢复细节。',
+ '流畅 · 降低分辨率和远景细节，减少发热。',
+ '精细 · 固定高清，最高 210 万像素。',
+ '超清 · 按屏幕像素渲染，最高 330 万像素。发热时可切换流畅档。'
+]
+function saveTouch(){
+ if(!touch)return
+ try{localStorage.setItem('tsukuyomi.touch',JSON.stringify({level,sensitivity}))}catch{}
+}
+function showSensitivity(){
+ $('#sensitivity').value=sensitivity
+ $('#senseValue').textContent=sensitivity+'%'
+ $('#sensitivity').setAttribute('aria-valuetext',sensitivity+'%')
+}
+if(touch){
+ try{
+  const prefs=JSON.parse(localStorage.getItem('tsukuyomi.touch'))
+  if(Number.isInteger(prefs?.level)&&prefs.level>=0&&prefs.level<4)level=prefs.level
+  if(Number.isInteger(prefs?.sensitivity)&&prefs.sensitivity>=50&&prefs.sensitivity<=240)sensitivity=prefs.sensitivity
+ }catch{}
+ $('#levels button').textContent='自动高清'
+ showSensitivity()
+ $('#sensitivity').oninput=e=>{sensitivity=+e.target.value;showSensitivity();saveTouch()}
+}
 if(touch){body.classList.add('mobile');$('#tip').textContent='左侧移动 · 右侧环视'}
 const paths={
  wave:'M2 10v4M6 6v12M10 3v18M14 8v8M18 5v14M22 10v4',
@@ -33,7 +59,7 @@ function toast(s){const hint=$('#hint');hint.textContent=s;hint.classList.add('s
 function fault(e){if(live?.active)live.exit();window.fault=String(e);ready=false;console.error(e);$('#error p').textContent=String(e).slice(0,250);$('#error').hidden=false;document.exitPointerLock?.();sound.stop()}
 function report(n,txt){$('#progress').textContent=txt;$('#percent').textContent=n+'%';$('progress').value=n}
 function reset(){
- keys.clear();held=null;joy=null;boost=false;stick.fill(0);$('#stick b').style.transform=''
+ keys.clear();buttons.clear();held=null;joy=null;boost=false;stick.fill(0);$('#stick b').style.transform=''
  document.querySelectorAll('#touch .active').forEach(a=>a.classList.remove('active'))
  if(p)p.v=[0,0,0]
 }
@@ -82,6 +108,7 @@ function pause(){
  $('#hint').classList.remove('show');$('#places span').textContent=p.zone
 }
 function popup(id,title){
+ checks=startedAt=slowWindows=0
  if(dlg.open)return
  if(live?.active)live.interrupt()
  reset();document.exitPointerLock?.()
@@ -99,7 +126,7 @@ function popup(id,title){
  dlg.showModal()
 }
 $('#guide').innerHTML=(touch?[
- ['左侧摇杆','前进、后退与横移'],['右侧滑动','转动视角'],['双箭头','按住加速'],['飞行 / 落地','切换漫游方式'],['上 / 下箭头','跳跃或升降'],['左上角地名','切换地点'],['演唱会','点击声波图标进入 · 底部可切视角']
+ ['左侧摇杆','前进、后退与横移'],['右侧滑动','转动视角'],['双箭头','按住加速，滑动同时转向'],['飞行 / 落地','切换漫游方式'],['上 / 下箭头','跳跃或升降'],['左上角地名','切换地点'],['演唱会','点击声波图标进入 · 底部可切视角']
 ]:[['W A S D','前进、后退与横移'],['鼠标 / 拖动','转动视角'],['Shift / 空格','加速 / 跳跃'],['F 或 Tab','飞行、落地'],['Q / E','下降 / 上升'],['1 – 9 / 0','切换地点 / 随鲸巡游'],['M / Esc','开关声音 / 暂停'],['F9','进入或退出演唱会'],['演出中','空格暂停 · 左右快进退 · C 换机位 · F 飞行']]).map(([a,b])=>'<p><b>'+a+'</b>'+b+'</p>').join('')
 $('#start').onclick=enter;$('#pause').onclick=pause
 $('#places').onclick=$('#zone').onclick=()=>popup('list','选择地点')
@@ -118,16 +145,22 @@ $('#mute').onclick=()=>{
  else if(playing)sound.start().catch(()=>{}).then(()=>live?.volume())
  live?.volume()
 }
-$('#volume').oninput=e=>{const v=+e.target.value;$('output').textContent=v+'%';if(live)live.volume()}
+$('#volume').oninput=e=>{const v=+e.target.value;$('#volumeValue').textContent=v+'%';if(live)live.volume()}
 if(!document.fullscreenEnabled)$('#full').hidden=true
 $('#full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{toast('当前浏览器不支持全屏')}}
 document.onfullscreenchange=()=>{icon($('#full i'),document.fullscreenElement?'shrink':'full');$('#full').title=$('#full').ariaLabel=document.fullscreenElement?'退出全屏':'全屏'}
-function setQuality(v){
- level=v;quality=v===1?.63:1
- document.querySelectorAll('#levels button').forEach((b,i)=>b.classList.toggle('active',v===i))
- game?.quality(quality);checks=startedAt=0;dirty=true
+function screenSize(){
+ if(touch)$('#pixels').textContent=canvas.width+' × '+canvas.height
 }
-document.querySelectorAll('#levels button').forEach((b,i)=>b.onclick=()=>setQuality(i));setQuality(0)
+function setQuality(v){
+ level=v;quality=!touch&&v===1?.63:1
+ document.querySelectorAll('#levels button').forEach((b,i)=>{
+  b.classList.toggle('active',v===i);b.setAttribute('aria-pressed',String(v===i))
+ })
+ if(touch)$('#qualityNote').textContent=notes[level]
+ game?.quality(quality,touch?level:null);screenSize();checks=startedAt=slowWindows=0;dirty=true
+}
+document.querySelectorAll('#levels button').forEach((b,i)=>b.onclick=()=>{setQuality(i);saveTouch()});setQuality(level)
 function jump(){if(!p.fly&&p.jump===0)p.vz=5.35}
 addEventListener('keydown',e=>{
  if(dlg.open||!ready||e.ctrlKey||e.altKey||e.metaKey)return
@@ -157,7 +190,7 @@ addEventListener('keydown',e=>{
 })
 addEventListener('keyup',e=>keys.delete(e.code))
 addEventListener('blur',reset)
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(live?.active){$('#film').pause();reset()}else pause()}previous=0})
+document.addEventListener('visibilitychange',()=>{checks=startedAt=slowWindows=0;if(document.hidden){if(live?.active){$('#film').pause();reset()}else pause()}previous=0})
 document.addEventListener('pointerlockchange',()=>{
  if(document.pointerLockElement===canvas)canvas.locked=true
  else if(canvas.locked){canvas.locked=false;if(playing&&!live?.active&&!dlg.open&&!document.hidden)pause()}
@@ -169,13 +202,14 @@ canvas.onpointerdown=e=>{
   held={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)
  }
 }
-canvas.onpointermove=e=>{
+function look(e){
  if(!playing||dlg.open)return
  if(held?.id===e.pointerId&&!document.pointerLockElement){
-  const rate=e.pointerType==='mouse'?.004:2.44/Math.min(innerWidth,innerHeight)
+  const rate=e.pointerType==='mouse'?.004:2.44*(sensitivity/100)/Math.min(innerWidth,innerHeight)
   p.turn((e.clientX-held.x)*rate,(e.clientY-held.y)*rate);held.x=e.clientX;held.y=e.clientY
  }
 }
+canvas.onpointermove=look
 document.addEventListener('mousemove',e=>{
  if(playing&&!dlg.open&&document.pointerLockElement===canvas)p.turn(e.movementX*.00218,e.movementY*.00218)
 })
@@ -183,19 +217,38 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(hel
 $('#fly').onclick=fly
 for(const id of ['up','down','boost']){
  const a=$('#'+id),key={up:'KeyE',down:'KeyQ',boost:'ShiftLeft'}[id]
- a.onpointerdown=e=>{a.setPointerCapture(e.pointerId);a.classList.add('active');keys.add(key);if(id==='up')jump()}
- a.onpointercancel=a.onlostpointercapture=a.onpointerup=()=>{keys.delete(key);a.classList.remove('active')}
+ a.onpointerdown=e=>{
+  if(buttons.has(id))return
+  buttons.set(id,e.pointerId);a.setPointerCapture(e.pointerId);a.classList.add('active');keys.add(key)
+  if(id==='up')jump()
+  // Let a second thumb steer while holding boost, without stealing an existing drag.
+  if(id==='boost'&&!held&&e.pointerType==='touch')held={id:e.pointerId,x:e.clientX,y:e.clientY}
+ }
+ if(id==='boost')a.onpointermove=look
+ a.onpointercancel=a.onlostpointercapture=a.onpointerup=e=>{
+  if(buttons.get(id)!==e.pointerId)return
+  if(held?.id===e.pointerId)held=null
+  buttons.delete(id);keys.delete(key);a.classList.remove('active')
+ }
 }
 const pad=$('#stick')
-pad.onpointerdown=e=>{if(joy!==null)return;joy=e.pointerId;pad.setPointerCapture(joy);pad.onpointermove(e)}
+pad.onpointerdown=e=>{
+ if(joy!==null)return
+ joy=e.pointerId;pad.setPointerCapture(joy);pad.classList.add('active');pad.onpointermove(e)
+}
 pad.onpointermove=e=>{
  if(e.pointerId!==joy)return
  const r=pad.getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2
- const d=Math.max(Math.hypot(dx,dy),r.width*.315)
- stick[0]=dx/d;stick[1]=-dy/d
+ const distance=Math.hypot(dx,dy),radius=r.width*.315,dead=radius*.12
+ const amount=Math.min(1,Math.max(0,(distance-dead)/(radius-dead)))
+ const gain=amount*(.66+.34*amount)/Math.max(1,distance)
+ stick[0]=dx*gain;stick[1]=-dy*gain
  $('#stick b').style.transform='translate('+stick[0]*36+'px,'+(-stick[1]*36)+'px)'
 }
-pad.onpointerup=pad.onlostpointercapture=pad.onpointercancel=e=>{if(joy===e.pointerId){joy=null;stick.fill(0);$('#stick b').style.transform=''}}
+pad.onpointerup=pad.onlostpointercapture=pad.onpointercancel=e=>{
+ if(joy!==e.pointerId)return
+ joy=null;stick.fill(0);$('#stick b').style.transform='';pad.classList.remove('active')
+}
 const key=(...ks)=>ks.some(k=>keys.has(k))?1:0
 function advance(dt){
  const f=stick[1]+key('KeyW','ArrowUp')-key('KeyS','ArrowDown'),r=stick[0]+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')
@@ -232,9 +285,15 @@ function tick(now){
     if(now-startedAt>3200){
      const fps=checks*1000/(now-startedAt)
      let next=quality
-     if(fps<26)next=Math.max(.55,quality-.15)
-     if(fps>52)next=Math.min(1,quality+.075)
-     if(Math.abs(quality-next)>.01)game.quality(quality=next)
+     if(touch){
+      slowWindows=fps<26?slowWindows+1:0
+      if(slowWindows>=2){next=Math.max(.65,quality-.125);slowWindows=0}
+      if(fps>39)next=Math.min(1,quality+.09)
+     }else{
+      if(fps<26)next=Math.max(.55,quality-.15)
+      if(fps>52)next=Math.min(1,quality+.075)
+     }
+     if(Math.abs(quality-next)>.01){game.quality(quality=next);screenSize()}
      checks=startedAt=0
     }
    }
@@ -243,9 +302,9 @@ function tick(now){
  }catch(e){fault(e)}
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();fault('显卡暂时不可用，请重新载入页面。')})
-addEventListener('resize',()=>{if(game){game.resize();dirty=true}})
+addEventListener('resize',()=>{if(game){game.resize();screenSize();checks=startedAt=slowWindows=0;dirty=true}})
 try{
- game=await openWorld(canvas,small,report);p=game.player
+ game=await openWorld(canvas,small,report,touch?level:null);p=game.player
  live=concert(game,sound,icon,reset,returnTown,toast)
  if(location.hash==='#qa')window.app={game,p,sound,live,get playing(){return playing},get clock(){return clock}}
  const startId=Number(new URLSearchParams(location.search).get('place'))

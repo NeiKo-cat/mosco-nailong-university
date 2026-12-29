@@ -10,7 +10,7 @@ function lengthPad(a,n){
  b.set(a);return b
 }
 const width=1024
-export async function openWorld(canvas,mobile,report){
+export async function openWorld(canvas,mobile,report,phonePreset=null){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance',depth:false})
  if(!gl)throw Error('未能开启 WebGL 2，请开启硬件加速后重试')
  report(9,'正在展开星图')
@@ -64,15 +64,24 @@ export async function openWorld(canvas,mobile,report){
  }
  function use(f){gl.bindFramebuffer(F,f?.fb||null);gl.viewport(0,0,f?.w||canvas.width,f?.h||canvas.height)}
  function mip(f,i){bind(i,f.c);gl.generateMipmap(T);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
- let main,reflection,light,scale=1
+ const phone=phonePreset!==null
+ // A preset changes both render resolution and the detail selected by the camera.
+ // Fixed ultra renders at panel density, capped for memory on tablets and foldables.
+ const maxSide=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+ let main,reflection,light,scale=1,high=false
  function resize(s=scale){
   scale=s
-  const ratio=Math.min(devicePixelRatio||1,mobile?1.45:1.6,Math.sqrt((mobile?700000:2500000)/(innerWidth*innerHeight)))*s
-  let w=Math.max(64,Math.floor(innerWidth*ratio/8)*8),h=Math.max(64,Math.floor(innerHeight*ratio/8)*8)
-  if(main?.w===w&&main.h===h)return
+  const pixels=phone?[2100000,700000,2100000,3300000][phonePreset]:mobile?700000:2500000
+  const density=phone?(phonePreset===1?1.45:Infinity):mobile?1.45:1.6
+  const ratio=Math.min(devicePixelRatio||1,density,Math.sqrt(pixels/(innerWidth*innerHeight)),maxSide/Math.max(innerWidth,innerHeight))*s
+  const step=phone?2:8
+  const w=Math.max(64,Math.floor(innerWidth*ratio/step)*step),h=Math.max(64,Math.floor(innerHeight*ratio/step)*step)
+  const detailed=phone&&phonePreset!==1&&scale>=.78
+  if(main?.w===w&&main.h===h&&detailed===high)return
+  high=detailed
   for(let f of [main,reflection,light])if(f){if(f.city)gl.deleteTexture(f.city);gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
   canvas.width=w;canvas.height=h
-  const m=mobile?4:3
+  const m=mobile&&!high?4:3
   main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true);light=frame(w/2,h/2,false)
  }
  const objects=new Float32Array(actors),matrices=new Float32Array(Math.ceil(world.objects/256)*4096),bones=new Float32Array(1488)
@@ -120,7 +129,7 @@ export async function openWorld(canvas,mobile,report){
   if(loading.size)return
   for(const k of seq){
    if(packs.has(k)||failures.has(k))continue
-   if(mobile&&k==='market')continue
+   if(mobile&&k==='market'&&!high)continue
    loading.add(k)
    binary(k).then(data=>ingest(world.chunks.find(c=>c.name===k),data)).catch(e=>{failures.add(k);console.warn('暂用基础模型',e)}).finally(()=>loading.delete(k))
    break
@@ -158,7 +167,7 @@ export async function openWorld(canvas,mobile,report){
  function choose(cam,b,mirror,cast){
   head.fill(-1)
   const ax=Math.sqrt(1+tx*tx),ay=Math.sqrt(1+ty*ty),o=objects
-  const level=quality*(mirror?.38:1),threshold=(mirror?.003:mobile?.0021:.0014)/quality
+  const level=quality*(mirror?.38:1),threshold=(mirror?.003:mobile&&!high?.0021:.0014)/quality
   for(let j=0,i=0;j<world.objects;j++,i+=24){
    const mode=o[i+1],mat=o[i+3],r=o[i+7],k=o[i]*3
    let x=o[i+4],y=o[i+5],z=o[i+6],lod=0
@@ -173,7 +182,7 @@ export async function openWorld(canvas,mobile,report){
        Math.abs(x*b[6]+y*b[7]+z*b[8])>depth*ty+rad*ay)continue
     const d=Math.sqrt(x*x+y*y+z*z),q=r/Math.max(1,d)
     if(q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
-       mode===9&&d>(mirror?20:mobile?34:59)||mode===11&&d>(mirror?35:74)||
+       mode===9&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
        mat===67&&lods[k].count===6828&&d<61||mirror&&r<.15&&d>13)continue
     if(q*level>.042&&d-r<173*level||r>32||d<9*level||mode===4||mode===13)lod=1
     if(!mirror&&(q*level>.13&&d-r<68*level||mode===13||mode===4||mode===10||d<9*level))lod=2
@@ -308,5 +317,9 @@ export async function openWorld(canvas,mobile,report){
   stats.frames=++frames;stats.draws=draws;stats.faces=faces;stats.size=[main.w,main.h]
   if(frames<=3||frames%120===0){const code=gl.getError();if(code)throw Error('WebGL '+code)}
  }
- return {world,player,stats,bones,prepareConcert,render,resize,details,quality(s){quality=s*(mobile?.78:1);resize(s)}}
+ return {world,player,stats,bones,prepareConcert,render,resize,details,quality(s,preset=phonePreset){
+  phonePreset=preset
+  quality=s*(phone&&preset!==1?(preset===3?1.08:1):mobile?.78:1)
+  resize(s)
+ }}
 }
