@@ -1,5 +1,5 @@
-import {axes,Fleet,whales,Player} from './motion.js?v=3'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=10');if(!r.ok)throw Error(f+' · '+r.status);return r}
+import {axes,Fleet,whales,Player} from './motion.js?v=4'
+const get=async f=>{const r=await fetch('./data/'+f+'?v=11');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -75,7 +75,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  // A preset changes both render resolution and the detail selected by the camera.
  // Fixed ultra renders at panel density, capped for memory on tablets and foldables.
  const maxSide=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
- let main,reflection,light,scale=1,high=false
+ let main,reflection,localMirror,light,scale=1,high=false
  function resize(s=scale){
   scale=s
   const pixels=phone?[2100000,700000,2100000,3300000][phonePreset]:mobile?700000:2500000
@@ -86,10 +86,11 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   const detailed=phone&&phonePreset!==1&&scale>=.78
   if(main?.w===w&&main.h===h&&detailed===high)return
   high=detailed
-  for(let f of [main,reflection,light])if(f){if(f.city)gl.deleteTexture(f.city);gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
+  for(let f of [main,reflection,localMirror,light])if(f){if(f.city)gl.deleteTexture(f.city);gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
   canvas.width=w;canvas.height=h
   const m=mobile&&!high?4:3
-  main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true);light=frame(w/2,h/2,false)
+  main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true)
+  localMirror=frame(reflection.w,reflection.h,true);light=frame(w/2,h/2,false)
  }
  const objects=new Float32Array(actors),matrices=new Float32Array(Math.ceil(world.objects/256)*4096),bones=new Float32Array(1488)
  for(let j=0;j<world.objects;j++)matrices.set(objects.subarray(j*24+8,j*24+24),j*16)
@@ -152,13 +153,15 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=10'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=11'
  }
  function details(){
   const y=player.y
   const seq=y>-220?['bay','lanterns']:y>-370?['shore','street','bay']:['street','market']
   if(y< -365)loadGallery()
   if(y< -419)seq.unshift('laneway')
+  if(y< -510)seq.unshift('yoko')
+  else if(y< -405)seq.push('yoko')
   // Phones use individual cupped flowers but never fetch desktop stamens.
   if(!mobile&&y< -270)seq.push('hanami')
   if(loading.size)return
@@ -262,6 +265,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
      lod=Math.min(lod,mirror?(edge<6?1:0):edge<(high?18:12)?2:edge<(high?49:36)?1:0)
     }
     if(mobile&&mirror&&mode===0&&d-r>18&&r<50)lod=0
+    if(tag>=761&&tag<=766)lod=d-r<(mirror?9:mobile?(high?31:21):44)?1:0
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }
@@ -359,9 +363,10 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)
   }
  }
+ const edge=(v,lo,hi)=>{const x=Math.max(0,Math.min(1,(v-lo)/(hi-lo)));return x*x*(3-2*x)}
  let pavingPlane=0
- function scene(cam,b,mirror,clip){
-  use(mirror?reflection:main)
+ function scene(cam,b,mirror,clip,local=false){
+  use(mirror?(local?localMirror:reflection):main)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   choose(cam,b,mirror,false)
   const first=mirror?solid:city
@@ -382,17 +387,20 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   show=live;if(show)updateFilm()
   t=time;faces=draws=0;animate()
   const cam=player.eye,b=axes(player.yaw,player.pitch)
-  const plane=cam[0]>23&&cam[0]<100&&cam[1]>-340&&cam[1]<-262?.316:0
   ty=show?show.lens*Math.max(1,Math.min(2.15,1.47*main.h/main.w)):Math.max(.616,Math.min(.98,.76*main.h/main.w));tx=ty*main.w/main.h
   gl.enable(gl.DEPTH_TEST)
   if(refreshShadow){
    use(moon);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shadow.p);choose(cam,b,false,true);draw(0,shadow)
    refreshShadow=false
   }
-  const mirrored=b.slice();mirrored[2]*=-1;mirrored[8]*=-1
-  pavingPlane=!show&&cam[1]<-401.1&&cam[1]>-510&&cam[0]>-14&&cam[0]<139&&cam[2]>12.55&&cam[2]<20?12.25:0
-  const reflected=pavingPlane?pavingPlane+.078:plane
-  bind(12,album)
+  const mirrored=b.slice();mirrored[2]*=-1;mirrored[5]*=-1;mirrored[8]*=-1
+  const [X,Y,Z]=cam
+  const apron=Math.max(-18-X,X-158,-Y-590,Y+401),shore=Math.max(30-X,X-79,-311.5-Y,Y+276)
+  pavingPlane=show?0:(1-edge(apron,1,23))*edge(Z,12.25,12.88)*(1-edge(Z,26,53))
+  const pond=show?0:(1-edge(shore,19,50))*edge(Z,.32,.76)*(1-edge(Z,20,45))
+  const sea=1-pavingPlane*(1-edge(Y,-427,-403))*(1-edge(Z,17,25))
+  const reflected=pavingPlane?12.22:pond?.316:0
+  bind(12,album);bind(0,album)
   const last=reflectedView
   const refresh=!mobile||show||!last||last.buffer!==reflection||last.plane!==reflected||
     last.count!==packs.size||last.gallery!==stats.gallery||last.quality!==quality||
@@ -400,13 +408,17 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
     last.yaw!==player.yaw||last.pitch!==player.pitch
   stats.refreshed=!!refresh
   if(refresh){
-   scene([cam[0],cam[1],2*reflected-cam[2]],mirrored,true,reflected-.04)
+   if(sea>0)scene([X,Y,-Z],mirrored,true,-.04)
+   if(reflected)scene([X,Y,2*reflected-Z],mirrored,true,reflected+(pavingPlane?.079:-.04),true)
    reflectedView=mobile&&!show?{time:t,buffer:reflection,plane:reflected,count:packs.size,gallery:stats.gallery,
     quality,x:cam[0],y:cam[1],z:cam[2],yaw:player.yaw,pitch:player.pitch}:null
   }
-  if(pavingPlane){if(refresh)mip(reflection,12);else bind(12,reflection.c)}
+  if(reflected){if(refresh)mip(localMirror,12);else bind(12,localMirror.c)}
   scene(cam,b,false,-100)
-  orient(water,cam,b,0);if(pavingPlane||!refresh)bind(0,reflection.c);else mip(reflection,0);quad()
+  orient(water,cam,b,0)
+  gl.uniform4f(water.showData,show?1:0,show?.time||0,sea,pond)
+  if(sea>0){if(refresh)mip(reflection,0);else bind(0,reflection.c)}else bind(0,album)
+  quad()
   if(!frames&&cam[1]<-365)loadGallery()
   gl.disable(gl.DEPTH_TEST)
   use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()

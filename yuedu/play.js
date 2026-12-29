@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=10'
+import {openWorld} from './render.js?v=11'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -116,9 +116,9 @@ function popup(id,title){
  for(const k of ['list','guide','preferences'])$('#'+k).hidden=id!==k
  if(id==='list'){
   const list=$('#list');list.replaceChildren()
-  for(let i=0;i<10;i++){
+  for(let i=0;i<p.ports.length;i++){
    const a=document.createElement('button');a.classList.toggle('active',i===origin)
-   a.innerHTML='<small>'+String(i+1).padStart(2,'0')+'</small>'+p.ports[i][0]
+   a.innerHTML='<small>'+(i===10?'J':String(i+1).padStart(2,'0'))+'</small>'+p.ports[i][0]
    a.onclick=()=>{locate(i);dlg.close();if(playing){mouse();toast(p.ports[i][0])}else if(played)enter()}
    list.appendChild(a)
   }
@@ -186,6 +186,7 @@ addEventListener('keydown',e=>{
  if(k==='Space')jump()
  if(k==='KeyM')$('#mute').click()
  if(k==='Home')locate(p.spawnId)
+ if(k==='KeyJ'&&p.ports.length>10){locate(10);toast(p.ports[10][0]);return}
  if(/^Digit/.test(k)){locate((Number(k.slice(-1))+9)%10);toast(p.ports[origin][0])}
 })
 addEventListener('keyup',e=>keys.delete(e.code))
