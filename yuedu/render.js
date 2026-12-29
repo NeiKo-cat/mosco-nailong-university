@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=3'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=9');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=10');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -28,11 +28,14 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(label+' '+gl.getShaderInfoLog(s))
   return s
  }
- function program(v,f){
+ function program(v,f,opaque=false){
   const p=gl.createProgram()
   let vs=fx[v]
   if(multi&&['vertex','shadow','sails'].includes(v))vs=vs.replace('#version 300 es','#version 300 es\n#extension GL_ANGLE_multi_draw : require\n#define MULTI')
-  const a=shader(gl.VERTEX_SHADER,vs,v),b=shader(gl.FRAGMENT_SHADER,fx[f]||'#version 300 es\nprecision highp float;void main(){}',f)
+  let fs=fx[f]
+  if(mobile&&f==='surface')fs=fs.replace('#version 300 es','#version 300 es\n#define MOBILE_CUPS')
+  if(opaque)fs=fs.replace('#version 300 es','#version 300 es\n#define OPAQUE_CITY')
+  const a=shader(gl.VERTEX_SHADER,vs,v),b=shader(gl.FRAGMENT_SHADER,fs||'#version 300 es\nprecision highp float;void main(){}',f)
   gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p)
   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(f+' '+gl.getProgramInfoLog(p))
   gl.deleteShader(a);gl.deleteShader(b)
@@ -43,6 +46,10 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  }
  const solid=program('vertex','surface'),art=program('sails','brocade'),shadow=program('shadow','none'),
  sky=program('quad','sky'),water=program('quad','water'),bloom=program('quad','bloom'),finish=program('quad','final')
+ // The main city pass cannot discard fragments. Let the tile renderer
+ // reject occluded pixels before doing per-lamp lighting on phones.
+ let city=solid
+ try{city=program('vertex','surface',true)}catch(err){console.warn('使用兼容光照',err)}
  function bind(i,t){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(T,t)}
  function tex(i,w,h,fmt,type,layout,filter=gl.NEAREST,data=null){
   const t=gl.createTexture();bind(i,t)
@@ -145,13 +152,15 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=9'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=10'
  }
  function details(){
   const y=player.y
   const seq=y>-220?['bay','lanterns']:y>-370?['shore','street','bay']:['street','market']
   if(y< -365)loadGallery()
   if(y< -419)seq.unshift('laneway')
+  // Phones use individual cupped flowers but never fetch desktop stamens.
+  if(!mobile&&y< -270)seq.push('hanami')
   if(loading.size)return
   for(const k of seq){
    if(packs.has(k)||failures.has(k))continue
@@ -190,13 +199,30 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.uniform4f(m.rise,view[6],view[7],view[8],ty)
  }
  let tx,ty
+ // Cache just the LOD decisions at rest. Transforms, wind, petals, shadows
+ // and lighting still advance. The two passes have different eye positions.
+ const views=mobile?[0,1].map(()=>({state:[],visible:new Uint8Array(world.objects)})):null
  function choose(cam,b,mirror,cast){
   head.fill(-1)
+  const view=mobile&&!cast?views[+mirror]:null
+  const state=view?[cam[0],cam[1],cam[2],...b,tx,ty,quality,high,packs.size]:null
+  const reuse=view&&state.every((v,k)=>v===view.state[k])
+  if(view&&!reuse){view.state=state;view.visible.fill(0)}
   const ax=Math.sqrt(1+tx*tx),ay=Math.sqrt(1+ty*ty),o=objects
   const level=quality*(mirror?.38:1),threshold=(mirror?.003:mobile&&!high?.0021:.0014)/quality
   for(let j=0,i=0;j<world.objects;j++,i+=24){
    const mode=o[i+1],mat=o[i+3],r=o[i+7],k=o[i]*3
+   if(reuse&&j>=world.movable&&mode!==4){
+    const choice=view.visible[j]
+    if(choice){
+     const id=k+choice-1
+     next[j]=head[id];head[id]=j
+     group[id]=!mirror&&mode===9&&(o[i+23]===731||o[i+23]===732)?3:mode===15||mat===372?2:mat>=350?1:0
+    }
+    continue
+   }
    if(!lods[k])continue
+   const tag=o[i+23],blossom=mode===9&&(tag===731||tag===732)
    let x=o[i+4],y=o[i+5],z=o[i+6],lod=0
    if(cast){
     if((mode!==0&&mode!==7&&mode!==9&&mode!==11)||r<.16||x+r< -76||x-r>210||y+r< -620||y-r> -240||mat===67)continue
@@ -204,29 +230,45 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }else{
     if(mode===4){const off=o[i+23]<.5?288:960;x=bones[off];y=bones[off+1];z=bones[off+2]}
     x-=cam[0];y-=cam[1];z-=cam[2]
-    const rad=r+((mode===0||mode===7)?.12:5.2),depth=x*b[0]+y*b[1]+z*b[2]
+    const rad=r+(blossom?.39:(mode===0||mode===7)?.12:5.2),depth=x*b[0]+y*b[1]+z*b[2]
     if(depth+rad<0||depth-rad>1930||Math.abs(x*b[3]+y*b[4]+z*b[5])>depth*tx+rad*ax||
        Math.abs(x*b[6]+y*b[7]+z*b[8])>depth*ty+rad*ay)continue
     const d=Math.sqrt(x*x+y*y+z*z),q=r/Math.max(1,d)
-    if(mat===337&&d-r>(mirror?28:mobile?42:63)||q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&d>35||
-       mode===9&&o[i+23]!==721&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
+    if(mobile&&mode===0){
+     if(r<.9&&(mat===122||mat===110||mat===45)&&q<(mirror?.026:high?.0056:.008))continue
+     if(mirror&&r<2.5&&d-r>40)continue
+    }
+    if(mat===337&&d-r>(mirror?28:mobile?42:63)||q<threshold||mode===7&&r<.4&&d>40||mode===3&&d>245||mode===12&&(mobile?(mirror||d>21):d>35)||
+       mode===9&&!blossom&&d>(mirror?20:mobile&&!high?34:59)||mode===11&&d>(mirror?35:74)||
        o[i+23]===722&&d>(mirror?16:mobile?25:32)||o[i+23]===711&&d>(mirror?15:38)||mirror&&r<.15&&d>13)continue
     if(q*level>.042&&d-r<173*level||r>32||d<9*level||mode===4||mode===13)lod=1
     if(!mirror&&(q*level>.13&&d-r<68*level||mode===13||mode===4||mode===10||d<9*level))lod=2
     if(!mirror&&d-r<36&&(mat===189||mat===200||mat===204)&&r>48&&Math.abs(o[i+5]+497)<1)lod=2
     // Every tree tier includes branches and a perforated silhouette. No stacked legacy crowns.
-    const tag=o[i+23]
-    if(tag===721||tag===710){
-     const near=(tag===721?13:11)*(mobile?(high?.91:.57):1)
-     const mid=(tag===721?42:31)*(mobile?(high?.85:.66):1)
+    if(blossom){
+     const range=d/Math.max(.8,o[i+18])
+     const middle=mirror?(mobile?4:7):mobile?(high?17:12):25
+     lod=!mobile&&!mirror&&range<9.5?2:range<middle?1:0
+    }
+    if(tag===710){
+     const near=11*(mobile?(high?.91:.57):1)
+     const mid=31*(mobile?(high?.85:.66):1)
      lod=!mirror&&d-r<near?2:d-r<mid*(mirror?.45:1)?1:0
     }
+    // Repeated eave ornaments dominate the secondary view. Keep close
+    // contours in the main image, reuse welded meshes behind the shops.
+    if(mobile&&mode===0&&r<30&&(mat===243||mat===96||mat===142||mat===140)){
+     const edge=d-r
+     lod=Math.min(lod,mirror?(edge<6?1:0):edge<(high?18:12)?2:edge<(high?49:36)?1:0)
+    }
+    if(mobile&&mirror&&mode===0&&d-r>18&&r<50)lod=0
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }
    const id=lod===2&&lods[k+2]?k+2:lod&&lods[k+1]?k+1:k
    next[j]=head[id];head[id]=j
-   group[id]=cast?0:mode===15||mat===372?2:mat>=350?1:0
+   if(view)view.visible[j]=id-k+1
+   group[id]=cast?0:!mirror&&blossom?3:mode===15||mat===372?2:mat>=350?1:0
   }
  }
  function draw(kind,p){
@@ -322,15 +364,20 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   use(mirror?reflection:main)
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
   choose(cam,b,mirror,false)
-  orient(solid,cam,b,clip)
-  if(!mirror&&pavingPlane)gl.uniform4f(solid.showData,0,0,0,pavingPlane)
-  draw(0,solid)
+  const first=mirror?solid:city
+  orient(first,cam,b,clip)
+  if(!mirror&&pavingPlane)gl.uniform4f(first.showData,0,0,0,pavingPlane)
+  draw(0,first)
+  if(!mirror){orient(solid,cam,b,clip);draw(3,solid)}
   orient(art,cam,b,clip);draw(1,art)
   gl.depthMask(false);orient(sky,cam,b,clip);quad()
   gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.useProgram(art.p);draw(2,art)
   gl.disable(gl.BLEND);gl.depthMask(true)
   if(show)drawVenue(cam,b,mirror,clip)
  }
+ // Reuse the last reflection at rest for at most 1/24 s on phones.
+ // Camera, plane, framebuffer or pack changes always refresh it immediately.
+ let reflectedView=null
  function render(time,live=null){
   show=live;if(show)updateFilm()
   t=time;faces=draws=0;animate()
@@ -346,10 +393,20 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   pavingPlane=!show&&cam[1]<-401.1&&cam[1]>-510&&cam[0]>-14&&cam[0]<139&&cam[2]>12.55&&cam[2]<20?12.25:0
   const reflected=pavingPlane?pavingPlane+.078:plane
   bind(12,album)
-  scene([cam[0],cam[1],2*reflected-cam[2]],mirrored,true,reflected-.04)
-  if(pavingPlane)mip(reflection,12)
+  const last=reflectedView
+  const refresh=!mobile||show||!last||last.buffer!==reflection||last.plane!==reflected||
+    last.count!==packs.size||last.gallery!==stats.gallery||last.quality!==quality||
+    t<last.time||t-last.time>=1/24||cam[0]!==last.x||cam[1]!==last.y||cam[2]!==last.z||
+    last.yaw!==player.yaw||last.pitch!==player.pitch
+  stats.refreshed=!!refresh
+  if(refresh){
+   scene([cam[0],cam[1],2*reflected-cam[2]],mirrored,true,reflected-.04)
+   reflectedView=mobile&&!show?{time:t,buffer:reflection,plane:reflected,count:packs.size,gallery:stats.gallery,
+    quality,x:cam[0],y:cam[1],z:cam[2],yaw:player.yaw,pitch:player.pitch}:null
+  }
+  if(pavingPlane){if(refresh)mip(reflection,12);else bind(12,reflection.c)}
   scene(cam,b,false,-100)
-  orient(water,cam,b,0);if(pavingPlane)bind(0,reflection.c);else mip(reflection,0);quad()
+  orient(water,cam,b,0);if(pavingPlane||!refresh)bind(0,reflection.c);else mip(reflection,0);quad()
   if(!frames&&cam[1]<-365)loadGallery()
   gl.disable(gl.DEPTH_TEST)
   use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()
