@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=11'
+import {openWorld} from './render.js?v=12'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -101,9 +101,15 @@ function returnTown(){
  toast(touch?'已返回漫游':'已返回漫游 · 点击画面继续环视')
 }
 $('#concert').onclick=$('#showNow').onclick=launchLive
+// A pointerlockchange event can outlive the pause menu. Only an
+// unrequested loss of capture (for example Escape) pauses the player.
+function releaseMouse(){
+ canvas.locked=false
+ document.exitPointerLock?.()
+}
 function pause(){
  if(!playing)return
- playing=false;reset();sound.stop();document.exitPointerLock?.()
+ playing=false;reset();sound.stop();releaseMouse()
  body.classList.remove('playing');body.classList.add('menu')
  $('#hint').classList.remove('show');$('#places span').textContent=p.zone
 }
@@ -111,7 +117,7 @@ function popup(id,title){
  checks=startedAt=slowWindows=0
  if(dlg.open)return
  if(live?.active)live.interrupt()
- reset();document.exitPointerLock?.()
+ reset();releaseMouse()
  $('h2').textContent=title
  for(const k of ['list','guide','preferences'])$('#'+k).hidden=id!==k
  if(id==='list'){

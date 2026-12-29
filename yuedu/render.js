@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=4'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=11');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=12');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -153,7 +153,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=11'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=12'
  }
  function details(){
   const y=player.y
