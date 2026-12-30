@@ -1,5 +1,5 @@
 import {axes,Fleet,whales,Player} from './motion.js?v=18'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=18');if(!r.ok)throw Error(f+' · '+r.status);return r}
+const get=async f=>{const r=await fetch('./data/'+f+'?v=18-yaeko2');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -14,42 +14,67 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance',depth:false})
  if(!gl)throw Error('未能开启 WebGL 2，请开启硬件加速后重试')
  report(9,'正在展开星图')
- const [world,fx,actors,lights,floor,base]=await Promise.all([
-   get('world.json').then(r=>r.json()),get('fx.json').then(r=>r.json()),binary('actors'),binary('lights'),binary('floor'),binary('base')])
+ const iblW=mobile?128:512,iblH=iblW*6,detailW=mobile?1024:2048,detailH=detailW/2
+ let renderTier=mobile?(phonePreset===3?2:1):2
+ const [world,fx,actors,lights,floor,base,ibl,materialMaps]=await Promise.all([
+   get('world.json').then(r=>r.json()),get('fx.json').then(r=>r.json()),binary('actors'),binary('lights'),binary('floor'),binary('base'),
+   get(mobile?'night-sky-mobile.bin':'night-ibl.bin').then(r=>r.arrayBuffer()),get(mobile?'night-detail-mobile.bin':'night-maps.bin').then(r=>r.arrayBuffer())])
+ if(ibl.byteLength!==iblW*iblH*8||materialMaps.byteLength!==detailW*detailH*4)throw Error('环境光或材质包不完整')
  report(53,'正在点亮街巷')
  const player=new Player(world,new Int16Array(floor)),fleet=new Fleet(world.boats)
  const multi=gl.getExtension('WEBGL_multi_draw'),hdr=gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float')
  const T=gl.TEXTURE_2D,F=gl.FRAMEBUFFER,VA=gl.ARRAY_BUFFER,I=gl.ELEMENT_ARRAY_BUFFER
- const keyLoc=['eyeT','front','across','rise','uBase','resInfo','showData','cue','origin','arena','rig','timing']
- const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10,lanternAtlas:11,pavingMirror:12}
+ const keyLoc=['cinema','eyeT','front','across','rise','uBase','resInfo','showData','cue','origin','arena','rig','timing']
+ const units={src:0,reflection:0,imageTex:0,bloomTex:1,bufferZ:2,xforms:3,atlas:4,moonZ:5,refs:6,bones:7,liveImage:8,liveTitle:9,townBeforeShow:10,lanternAtlas:11,pavingMirror:12,gateZ:13,probeEnv:14,microAtlas:15,grainTable:16}
+
+ // Link at once and poll the driver without blocking the page's loading animation.
+ const ready=gl.getExtension('KHR_parallel_shader_compile')
+ let pendingPrograms=[]
  function shader(type,code,label){
   const s=gl.createShader(type)
   gl.shaderSource(s,code);gl.compileShader(s)
-  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(label+' '+gl.getShaderInfoLog(s))
+  if(!(ready&&pendingPrograms)&&!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(label+' '+gl.getShaderInfoLog(s))
   return s
  }
- function program(v,f,opaque=false){
+ function program(v,f,opaque=false,gate=false){
   const p=gl.createProgram()
   let vs=fx[v]
+  if(gate&&v==='vertex')vs=vs.replace('#version 300 es','#version 300 es\n#define MOVING_CASTERS')
+  else if(gate)vs=vs.replace('#version 300 es','#version 300 es\n#define GATE_DEPTH')
   if(multi&&['vertex','shadow','sails'].includes(v))vs=vs.replace('#version 300 es','#version 300 es\n#extension GL_ANGLE_multi_draw : require\n#define MULTI')
   let fs=fx[f]
   if(mobile&&f==='surface')fs=fs.replace('#version 300 es','#version 300 es\n#define MOBILE_CUPS')
   if(opaque)fs=fs.replace('#version 300 es','#version 300 es\n#define OPAQUE_CITY')
   const a=shader(gl.VERTEX_SHADER,vs,v),b=shader(gl.FRAGMENT_SHADER,fs||'#version 300 es\nprecision highp float;void main(){}',f)
   gl.attachShader(p,a);gl.attachShader(p,b);gl.linkProgram(p)
-  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(f+' '+gl.getProgramInfoLog(p))
-  gl.deleteShader(a);gl.deleteShader(b)
-  const loc={p};gl.useProgram(p)
-  for(let k of keyLoc)loc[k]=gl.getUniformLocation(p,k)
-  for(let k in units){const u=gl.getUniformLocation(p,k);if(u!=null)gl.uniform1i(u,units[k])}
+  const loc={p}
+  function complete(){
+   if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(f+' '+[gl.getShaderInfoLog(a),gl.getShaderInfoLog(b),gl.getProgramInfoLog(p)].filter(Boolean).join('/'))
+   gl.deleteShader(a);gl.deleteShader(b);gl.useProgram(p)
+   for(let k of keyLoc)loc[k]=gl.getUniformLocation(p,k)
+   for(let k in units){const u=gl.getUniformLocation(p,k);if(u!=null)gl.uniform1i(u,units[k])}
+  }
+  if(ready&&pendingPrograms)pendingPrograms.push({p,complete})
+  else complete()
   return loc
  }
- const solid=program('vertex','surface'),art=program('sails','brocade'),shadow=program('shadow','none'),
+ const motionDepth=mobile?null:program('vertex','none',false,true)
+ const solid=program('vertex','surface'),art=program('sails','brocade'),shadow=program('shadow','none'),gateShadow=program('shadow','none',false,true),
  sky=program('quad','sky'),water=program('quad','water'),bloom=program('quad','bloom'),finish=program('quad','final')
  // The main city pass cannot discard fragments. Let the tile renderer
  // reject occluded pixels before doing per-lamp lighting on phones.
  let city=solid
- try{city=program('vertex','surface',true)}catch(err){console.warn('使用兼容光照',err)}
+ city=program('vertex','surface',true)
+ if(ready){
+   let left
+   do{
+     left=pendingPrograms.filter(m=>!gl.getProgramParameter(m.p,ready.COMPLETION_STATUS_KHR)).length
+     report(54+Math.floor(18*(1-left/pendingPrograms.length)),'正在准备光影 · '+(pendingPrograms.length-left)+' / '+pendingPrograms.length)
+     if(left)await new Promise(ok=>setTimeout(ok,47))
+   }while(left)
+   for(let m of pendingPrograms)m.complete()
+ }
+ pendingPrograms=null
  function bind(i,t){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(T,t)}
  function tex(i,w,h,fmt,type,layout,filter=gl.NEAREST,data=null){
   const t=gl.createTexture();bind(i,t)
@@ -57,15 +82,28 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.texParameteri(T,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(T,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE)
   gl.texImage2D(T,0,fmt,w,h,0,layout,type,data);return t
  }
+ // A periodic scalar field, bilinearly filtered after the cubic fade.
+ // Each tap replaces four procedural lattice hashes. Only used on surfaces.
+ const grain=new Uint8Array(512*512)
+ let noiseSeed=0x9e371
+ for(let i=0;i<grain.length;i++){
+   noiseSeed^=noiseSeed<<13;noiseSeed^=noiseSeed>>>17;noiseSeed^=noiseSeed<<5
+   grain[i]=noiseSeed>>>24
+ }
+ tex(16,512,512,gl.R8,gl.UNSIGNED_BYTE,gl.RED,gl.LINEAR,grain)
+ gl.texParameteri(T,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(T,gl.TEXTURE_WRAP_T,gl.REPEAT)
+ tex(14,iblW,iblH,gl.RGBA16F,gl.HALF_FLOAT,gl.RGBA,gl.LINEAR,new Uint16Array(ibl))
+ tex(15,detailW,detailH,gl.RGBA8,gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR,new Uint8Array(materialMaps))
+ gl.generateMipmap(T);gl.texParameteri(T,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)
  const depth=(i,w,h)=>tex(i,w,h,gl.DEPTH_COMPONENT24,gl.UNSIGNED_INT,gl.DEPTH_COMPONENT)
- function frame(w,h,z,depthOnly=false){
+ function frame(w,h,z,depthOnly=false,unit=5){
   const fb=gl.createFramebuffer();gl.bindFramebuffer(F,fb)
   let c,d
   if(!depthOnly){
    c=tex(0,w,h,hdr?gl.RGBA16F:gl.RGBA8,hdr?gl.HALF_FLOAT:gl.UNSIGNED_BYTE,gl.RGBA,gl.LINEAR)
    gl.framebufferTexture2D(F,gl.COLOR_ATTACHMENT0,T,c,0)
   }else{gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE)}
-  if(z){d=depth(depthOnly?5:2,w,h);gl.framebufferTexture2D(F,gl.DEPTH_ATTACHMENT,T,d,0)}
+  if(z){d=depth(depthOnly?unit:2,w,h);gl.framebufferTexture2D(F,gl.DEPTH_ATTACHMENT,T,d,0)}
   if(gl.checkFramebufferStatus(F)!==gl.FRAMEBUFFER_COMPLETE)throw Error('显存不足，请关闭其他标签页再重新载入')
   return {c,d,fb,w,h}
  }
@@ -78,19 +116,21 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  let main,reflection,localMirror,light,scale=1,high=false
  function resize(s=scale){
   scale=s
-  const pixels=phone?[2100000,700000,2100000,3300000][phonePreset]:mobile?700000:2500000
+  const pixels=phone?[2000000,700000,1940000,3010000][phonePreset]:mobile?700000:2500000
   const density=phone?(phonePreset===1?1.45:Infinity):mobile?1.45:1.6
   const ratio=Math.min(devicePixelRatio||1,density,Math.sqrt(pixels/(innerWidth*innerHeight)),maxSide/Math.max(innerWidth,innerHeight))*s
   const step=phone?2:8
   const w=Math.max(64,Math.floor(innerWidth*ratio/step)*step),h=Math.max(64,Math.floor(innerHeight*ratio/step)*step)
-  const detailed=phone&&phonePreset!==1&&scale>=.78
+  const detailed=phone?phonePreset!==1&&scale>=.78:renderTier>0
   if(main?.w===w&&main.h===h&&detailed===high)return
   high=detailed
   for(let f of [main,reflection,localMirror,light])if(f){if(f.city)gl.deleteTexture(f.city);gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.c);if(f.d)gl.deleteTexture(f.d)}
   canvas.width=w;canvas.height=h
-  const m=mobile&&!high?4:3
+  const m=mobile?(renderTier===2?3:4):renderTier===2?2:3
   main=frame(w,h,true);reflection=frame(Math.floor(w/m),Math.floor(h/m),true)
-  localMirror=frame(reflection.w,reflection.h,true);light=frame(w/2,h/2,false)
+  localMirror=frame(reflection.w,reflection.h,true)
+  const stepGlow=mobile?3:2
+  light=frame(Math.floor(w/stepGlow),Math.floor(h/stepGlow),false)
  }
  const objects=new Float32Array(actors),matrices=new Float32Array(Math.ceil(world.objects/256)*4096),bones=new Float32Array(1488)
  for(let j=0;j<world.objects;j++)matrices.set(objects.subarray(j*24+8,j*24+24),j*16)
@@ -101,7 +141,17 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  const cap=world.meshes*3,refOffset=Math.ceil(cap/width)*width
  const refs=new Uint32Array(Math.ceil((refOffset+world.objects)/width)*width)
  const refTex=tex(6,width,refs.length/width,gl.R32UI,gl.UNSIGNED_INT,gl.RED_INTEGER)
- const moon=frame(mobile?1024:2048,mobile?1536:3072,true,true)
+ let moon,gateDepth,lastShade=-1,wasDynamic=false
+ function sizeShadows(){
+   const size=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),(mobile?[768,1024,1280]:[1536,2048,3072])[renderTier])
+   if(size===lastShade)return
+   lastShade=size
+   for(let f of [moon,gateDepth])if(f){gl.deleteFramebuffer(f.fb);gl.deleteTexture(f.d)}
+   moon=frame(size,size,true,true)
+   const gateSize=mobile?Math.floor(size*.75):size
+   gateDepth=frame(gateSize,gateSize,true,true,13)
+ }
+ sizeShadows()
  resize()
  const lods=new Array(cap),packs=new Map(),loading=new Set(),failures=new Set()
  let refreshShadow=true
@@ -163,8 +213,12 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   if(y< -510)seq.unshift('yoko')
   else if(y< -405)seq.push('yoko')
   if(y< -498)seq.unshift('hill')
+  if(Math.abs(player.x)>155&&y> -465&&y< -248)seq.unshift('wharf','hill')
+  if(y< -320||Math.abs(player.x)>148)seq.splice(1,0,'joinery')
   // Phones use individual cupped flowers but never fetch desktop stamens.
   if(!mobile&&y< -270)seq.push('hanami')
+  if(mobile&&y< -485){seq.push('joinery')}
+  if(mobile&&y> -322&&y< -267&&player.x>23&&player.x<84)seq.unshift('shore','joinery')
   if(loading.size)return
   for(const k of seq){
    if(packs.has(k)||failures.has(k))continue
@@ -196,6 +250,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
  }
  function orient(m,cam,view,clip){
   gl.useProgram(m.p)
+  if(m.cinema)gl.uniform4f(m.cinema,renderTier,0,mobile?1:0,0)
   if(m.showData)gl.uniform4f(m.showData,show?1:0,show?.time||0,show?.pulse||0,0)
   gl.uniform4f(m.eyeT,cam[0],cam[1],cam[2],t)
   gl.uniform4f(m.front,view[0],view[1],view[2],clip)
@@ -229,8 +284,10 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    const tag=o[i+23],blossom=mode===9&&(tag===731||tag===732)
    let x=o[i+4],y=o[i+5],z=o[i+6],lod=0
    if(cast){
-    if((mode!==0&&mode!==7&&mode!==9&&mode!==11)||r<.16||x+r< -76||x-r>210||y+r< -620||y-r> -240||mat===67)continue
-    if(r>.6&&mode===0)lod=1
+    if(cast==='gate'){
+      if(!(mode===4&&wasDynamic)&&(mode!==0||mat>=350||r<.08||Math.abs(x)>36+r||y+r< -78||y-r>34||z-r>66))continue
+    }else if((mode!==0&&mode!==7&&mode!==9&&mode!==11)||r<.16||x+r< -172||x-r>247||y+r< -825||y-r> -176||mat===67)continue
+    if(r>.6&&mode===0&&!(tag>=810&&tag<=818))lod=1
    }else{
     if(mode===4){const off=o[i+23]<.5?288:960;x=bones[off];y=bones[off+1];z=bones[off+2]}
     x-=cam[0];y-=cam[1];z-=cam[2]
@@ -265,12 +322,17 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
      const edge=d-r
      lod=Math.min(lod,mirror?(edge<6?1:0):edge<(high?18:12)?2:edge<(high?49:36)?1:0)
     }
-    if(mobile&&mirror&&mode===0&&d-r>18&&r<50)lod=0
+    if(mobile&&mirror&&mode===0&&d-r>12&&r<55)lod=0
+    if(mobile&&mode===0&&tag===0&&r<21&&d-r>(high?48:27)&&mat!==58&&mat!==119)lod=Math.min(lod,1)
+    if(tag>=810&&tag<=818){
+      const reach=tag===814?66:tag===815?20:tag===818?48:34
+      lod=d-r<(mirror?6:mobile?reach*(high?.65:.4):reach)?1:0
+    }
     if(tag>=795&&tag<=799)lod=!mirror&&d-r<(mobile?(high?13:8):22)?1:0
     if(tag===791||tag===792)lod=d-r<(mirror?7:mobile?(high?25:17):41)?1:0
     if(tag>=781&&tag<=786)lod=d-r<(mirror?5:mobile?(high?18:12):39)?1:0
-    if(tag>=761&&tag<=766)lod=d-r<(mirror?9:mobile?(high?31:21):44)?1:0
-    if(tag>=771&&tag<=779)lod=d-r<(mirror?9:mobile?(high?27:17):42)?1:0
+    if(tag>=761&&tag<=766)lod=d-r<(mirror?9:mobile?(high?22:13):44)?1:0
+    if(tag>=771&&tag<=779)lod=d-r<(mirror?9:mobile?(high?22:13):42)?1:0
     if(mode===7&&d>32)lod=0
     if(mirror&&(d>135||mode===7))lod=0
    }
@@ -396,6 +458,12 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.enable(gl.DEPTH_TEST)
   if(refreshShadow){
    use(moon);gl.clear(gl.DEPTH_BUFFER_BIT);gl.useProgram(shadow.p);choose(cam,b,false,true);draw(0,shadow)
+  }
+  const moving=!!motionDepth&&!show&&renderTier>0&&Math.abs(cam[0])<102&&cam[1]>-147&&cam[1]<124
+  if(refreshShadow||moving||wasDynamic){
+   wasDynamic=moving
+   const pass=moving?motionDepth:gateShadow
+   use(gateDepth);gl.clear(gl.DEPTH_BUFFER_BIT);orient(pass,cam,b,0);choose(cam,b,false,'gate');draw(0,pass)
    refreshShadow=false
   }
   const mirrored=b.slice();mirrored[2]*=-1;mirrored[5]*=-1;mirrored[8]*=-1
@@ -428,13 +496,15 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   gl.disable(gl.DEPTH_TEST)
   use(light);gl.useProgram(bloom.p);bind(0,main.c);quad()
   const finalPass=show?venue.graded:finish
-  use(null);gl.useProgram(finalPass.p);mip(light,1);bind(0,main.c);bind(2,main.d)
+  use(null);orient(finalPass,cam,b,0);mip(light,1);bind(0,main.c);bind(2,main.d)
   if(show)gl.uniform4fv(finalPass.timing,show.grade)
   gl.uniform4f(finalPass.resInfo,1,1,show?.mode==='follow'&&show.time<221.25?1:0,show?.time||0);quad()
-  stats.frames=++frames;stats.draws=draws;stats.faces=faces;stats.size=[main.w,main.h]
+  stats.compact=mobile;stats.renderTier=renderTier;stats.shadow=lastShade;stats.hdr=!!hdr;stats.frames=++frames;stats.draws=draws;stats.faces=faces;stats.size=[main.w,main.h]
   if(frames<=3||frames%120===0){const code=gl.getError();if(code)throw Error('WebGL '+code)}
  }
- return {world,player,stats,bones,prepareConcert,render,resize,details,quality(s,preset=phonePreset){
+ return {world,player,stats,bones,prepareConcert,render,resize,details,quality(s,preset=phonePreset,option=0){
+  const tier=option===0?(mobile||s<.78?1:2):option-1
+  if(renderTier!==tier){renderTier=tier;sizeShadows();refreshShadow=true}
   phonePreset=preset
   quality=s*(phone&&preset!==1?(preset===3?1.08:1):mobile?.78:1)
   resize(s)

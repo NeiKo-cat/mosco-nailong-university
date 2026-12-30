@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=18'
+import {openWorld} from './render.js?v=18-yaeko2'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -11,9 +11,9 @@ const keys=new Set(),stick=[0,0],buttons=new Map()
 let sensitivity=135,slowWindows=0
 const notes=[
  '自动高清 · 根据流畅度调整分辨率，稳定后恢复细节。',
- '流畅 · 降低分辨率和远景细节，减少发热。',
- '精细 · 固定高清，最高 210 万像素。',
- '超清 · 按屏幕像素渲染，最高 330 万像素。发热时可切换流畅档。'
+ '低 · 保留材质和倒影，关闭体积雾采样和屏幕空间遮蔽。',
+ '中 · 精细阴影与局部体积雾，手机上限 194 万像素。',
+ '高 · 细腻软影与反射，手机上限 301 万像素，持续卡顿时自动回调。'
 ]
 function saveTouch(){
  if(!touch)return
@@ -190,12 +190,12 @@ function screenSize(){
  if(touch)$('#pixels').textContent=canvas.width+' × '+canvas.height
 }
 function setQuality(v){
- level=v;quality=!touch&&v===1?.63:1
+ level=v;quality=!touch&&v===1?.63:!touch&&v===2?.868:1
  document.querySelectorAll('#levels button').forEach((b,i)=>{
   b.classList.toggle('active',v===i);b.setAttribute('aria-pressed',String(v===i))
  })
  if(touch)$('#qualityNote').textContent=notes[level]
- game?.quality(quality,touch?level:null);screenSize();checks=startedAt=slowWindows=0;dirty=true
+ game?.quality(quality,touch?level:null,level);screenSize();checks=startedAt=slowWindows=0;dirty=true
 }
 document.querySelectorAll('#levels button').forEach((b,i)=>b.onclick=()=>{setQuality(i);saveTouch()});setQuality(level)
 function jump(){if(!p.fly&&p.jump===0)p.vz=5.35}
@@ -317,21 +317,21 @@ function tick(now){
    else if(!played)clock+=dt
    game.render(clock,live.ready?live:null);loadDetails();dirty=false
    if(playing) sound.update(dt,p,game.bones,...stride)
-   if(level===0&&playing){
+   if((level===0||touch&&level>1)&&playing&&!live.active){
     if(!startedAt)startedAt=now
     checks++
     if(now-startedAt>3200){
      const fps=checks*1000/(now-startedAt)
      let next=quality
      if(touch){
-      slowWindows=fps<26?slowWindows+1:0
-      if(slowWindows>=2){next=Math.max(.65,quality-.125);slowWindows=0}
+      slowWindows=fps<(level===0?27:23)?slowWindows+1:0
+      if(slowWindows>=2){next=Math.max(level===3?.743:.65,quality-.125);slowWindows=0}
       if(fps>39)next=Math.min(1,quality+.09)
      }else{
       if(fps<26)next=Math.max(.55,quality-.15)
       if(fps>52)next=Math.min(1,quality+.075)
      }
-     if(Math.abs(quality-next)>.01){game.quality(quality=next);screenSize()}
+     if(Math.abs(quality-next)>.01){game.quality(quality=next,touch?level:null,level);screenSize()}
      checks=startedAt=0
     }
    }
