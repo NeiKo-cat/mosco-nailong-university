@@ -1,5 +1,5 @@
-import {axes,Fleet,whales,Player} from './motion.js?v=17'
-const get=async f=>{const r=await fetch('./data/'+f+'?v=17');if(!r.ok)throw Error(f+' · '+r.status);return r}
+import {axes,Fleet,whales,Player} from './motion.js?v=18'
+const get=async f=>{const r=await fetch('./data/'+f+'?v=18');if(!r.ok)throw Error(f+' · '+r.status);return r}
 async function binary(name){
  const r=await get(name+'.bin')
  if(!globalThis.DecompressionStream)throw Error('请使用支持解压缩的新版浏览器')
@@ -153,7 +153,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
    }catch(e){poster.onerror();console.warn('映窗',e)}
    finally{poster.onload=poster.onerror=null;galleryPending=false}
   }
-  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=17'
+  poster.src='./data/'+(small?'lanterns-sm.jpg':'lanterns.jpg')+'?v=18'
  }
  function details(){
   const y=player.y
@@ -162,7 +162,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
   if(y< -419)seq.unshift('laneway')
   if(y< -510)seq.unshift('yoko')
   else if(y< -405)seq.push('yoko')
-  if(y< -538)seq.unshift('hill')
+  if(y< -498)seq.unshift('hill')
   // Phones use individual cupped flowers but never fetch desktop stamens.
   if(!mobile&&y< -270)seq.push('hanami')
   if(loading.size)return
@@ -266,7 +266,7 @@ export async function openWorld(canvas,mobile,report,phonePreset=null){
      lod=Math.min(lod,mirror?(edge<6?1:0):edge<(high?18:12)?2:edge<(high?49:36)?1:0)
     }
     if(mobile&&mirror&&mode===0&&d-r>18&&r<50)lod=0
-    if(tag===795)lod=!mirror&&d-r<(mobile?(high?13:8):22)?1:0
+    if(tag>=795&&tag<=799)lod=!mirror&&d-r<(mobile?(high?13:8):22)?1:0
     if(tag===791||tag===792)lod=d-r<(mirror?7:mobile?(high?25:17):41)?1:0
     if(tag>=781&&tag<=786)lod=d-r<(mirror?5:mobile?(high?18:12):39)?1:0
     if(tag>=761&&tag<=766)lod=d-r<(mirror?9:mobile?(high?31:21):44)?1:0

@@ -69,10 +69,10 @@ export function whales(t,out){
 export class Player{
  constructor(world,grid){this.ports=world.ports;this.grid=grid;this.spawnId=3;this.visit(this.spawnId)}
  ground(x,y){const i=Math.round(x*10+550),j=Math.round(y*10+5900)
-  return i<0||i>=2200||j>=6300?0:(this.grid[(j<0?6299-j:j)*2200+i]||0)*.001}
+  return i<0||i>=2200||j>=6300?0:(this.grid[(j<0?6299-j:j)*2200+i]&65535)*.001}
  reset(){this.lastStep=undefined;this.grip=0;this.v=[0,0,0];this.jump=this.vz=this.stride=this.bob=0}
  visit(id){
-  const [,x,y,z,yaw,pitch]=id===15?['千灯坂',78,-590.7,0,-Math.PI/2,.251]:this.ports[id]
+  const [,x,y,z,yaw,pitch]=id===15?['千灯坂',54,-541.5,0,-Math.PI/2,.251]:this.ports[id]
   this.reset();this.follow=id===9;this.fly=z>0;this.id=id
   this.x=x;this.y=y;this.z=this.g=z||this.ground(x,y);this.yaw=yaw;this.pitch=pitch
   if(!z)this.safe=[x,y,this.g]
@@ -163,8 +163,10 @@ export class Player{
  }
  get zone(){
   const {x,y,z}=this
-  return this.follow?'随鲸巡游':this.fly&&z>85?'月读上空':y< -579&&x>34&&x<136?
-   (y> -647?'千灯坂':y> -679?'星幕广场':x<62.5?'晚樱庭':x>100?'绘卷长廊':y< -733?'灯楼台':'星灯通'):y>-95?'海上鸟居':y>-268?'水上参道':
+  return this.follow?'随鲸巡游':this.fly&&z>85?'月读上空':y< -690.8&&x>=33&&x<82.6?
+   (y< -721.68&&x>=58.3?'登高观景台':x>52.76?'祭典摊街':y> -709.3?'樱花伞庭':'月窗画廊'):
+   x>33&&x<136&&(y< -576||y< -525.5&&x<81.86)?
+   (y> -590?'千灯坂':y> -622?'星幕广场':y< -676?'灯楼台':x<62.5?'晚樱庭':x>100?'绘卷长廊':'星灯通'):y>-95?'海上鸟居':y>-268?'水上参道':
    x>=99&&y< -316.9&&y> -345.3?'双灯码头':
    (x>83&&y> -317&&y< -270)||(x>66.7&&x<=99&&Math.abs(y+325)<1.85)?'东岸回廊':
    x>5.4&&x<31.7&&Math.abs(y+300.2)<1.82?'风铃渡':
@@ -172,7 +174,6 @@ export class Player{
    Math.abs(x-86)<1.73&&y< -501.7&&y> -517.3?'宵市通':
    x>5.8&&x<39&&Math.abs(y+362.36)<1.91?'水庭支路':
    y>-358&&x>25?(x>45&&x<61&&y<-304&&y>-319?'临水茶寮':'风铃水庭'):y>-359?'渡月长桥':
-   y>-405?'献灯石阶':x>=33&&x<81.86&&y< -522.7&&y> -579?
-   (y< -553.68&&x>=58.3?'登高观景台':x>52.76?'祭典摊街':y> -541.3?'樱花伞庭':'月窗画廊'):y< -515.8&&y> -576&&x>=72&&x<145?(y< -538&&y> -558?'星汐广场':x<108?'青蓝小路':'月影横丁'):x<17?'五重塔街':y>-490&&x>33&&x<49?'花见甘味':'花纹灯路'
+   y>-405?'献灯石阶':y< -515.8&&y> -576&&x>=72&&x<145?(y< -538&&y> -558?'星汐广场':x<108?'青蓝小路':'月影横丁'):x<17?'五重塔街':y>-490&&x>33&&x<49?'花见甘味':'花纹灯路'
  }
 }

@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=17'
+import {openWorld} from './render.js?v=18'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')

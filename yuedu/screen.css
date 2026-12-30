@@ -253,6 +253,6 @@ dialog.atlas{width:min(1188px,94vw);max-width:calc(100vw - 16px - env(safe-area-
 @media(max-height:520px){dialog.atlas{max-height:94dvh;padding:0 12px 10px}.atlas .dialogbar{padding:3px 0;margin-bottom:6px}.atlas h2{font-size:19px}.atlas #festivalJump{padding:6px 12px;font-size:13px}}
 @media(prefers-reduced-motion:reduce){.atlas #list button:before{transition:none}}
 
-#hillJump:not([hidden]){width:100%;padding:14px 20px;text-align:left;display:flex;align-items:center;gap:20px;background:linear-gradient(95deg,#251934ef 0%,#321b2de6 37%,#39142d42 69%,#111b34c9),url(./data/hill.jpg?v=17) center 50%/cover;color:#fff7dc;border:1px solid #f2c29099;margin-bottom:13px;border-radius:7px;min-height:77px;text-shadow:0 1px 4px #150a15}
+#hillJump:not([hidden]){width:100%;padding:14px 20px;text-align:left;display:flex;align-items:center;gap:20px;background:linear-gradient(95deg,#251934ef 0%,#321b2de6 37%,#39142d42 69%,#111b34c9),url(./data/hill.jpg?v=18) center 50%/cover;color:#fff7dc;border:1px solid #f2c29099;margin-bottom:13px;border-radius:7px;min-height:77px;text-shadow:0 1px 4px #150a15}
 #hillJump strong{font-size:22px;letter-spacing:.16em;color:var(--gold);white-space:nowrap}#hillJump span{font-size:14px}#hillJump b{font-size:14px;margin-left:auto;white-space:nowrap}#hillJump:hover{border-color:white;filter:brightness(1.13)}
 @media(max-width:650px),(max-height:480px){#hillJump:not([hidden]){min-height:49px;gap:8px;padding:8px 10px;margin-bottom:9px}#hillJump strong{font-size:18px}#hillJump span{display:none}#hillJump b{font-size:12px}}
