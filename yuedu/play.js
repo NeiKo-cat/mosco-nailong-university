@@ -1,4 +1,4 @@
-import {openWorld} from './render.js?v=15'
+import {openWorld} from './render.js?v=17'
 import {concert} from './concert.js?v=3'
 import {Sound} from './sound.js'
 const $=s=>document.querySelector(s),body=document.body,canvas=$('#ocean'),dlg=$('dialog')
@@ -72,7 +72,7 @@ function fly(){if(!playing)return
 }
 function locate(i){
  origin=i;p.visit(i);reset();sound.clear();hud();dirty=true
- $('#places span').textContent=p.ports[i][0]
+ $('#places span').textContent=i===15?'千灯坂':p.ports[i][0]
 }
 function mouse(){
  if(live?.active||touch||!playing||dlg.open||document.pointerLockElement||!canvas.requestPointerLock)return
@@ -122,7 +122,7 @@ function popup(id,title){
  const album=id==='list'
  dlg.classList.toggle('atlas',album)
  $('h2').textContent=album?'夜游图鉴':title
- $('#festivalJump').hidden=!album
+ $('#hillJump').hidden=$('#festivalJump').hidden=!album
  for(const k of ['list','guide','preferences'])$('#'+k).hidden=id!==k
  if(id==='list'){
   const list=$('#list');list.replaceChildren()
@@ -140,6 +140,7 @@ function popup(id,title){
  dlg.showModal()
  dlg.scrollTop=0
 }
+$('#hillJump').onclick=()=>{locate(15);dlg.close();if(playing){mouse();toast('千灯坂')}else enter()}
 $('#festivalJump').onclick=()=>$('#list button:nth-child(12)').click()
 $('#guide').innerHTML=(touch?[
  ['左侧摇杆','前进、后退与横移'],['右侧滑动','转动视角'],['双箭头','按住加速，滑动同时转向'],['飞行 / 落地','切换漫游方式'],['上 / 下箭头','跳跃或升降'],['左上角地名','切换地点'],['演唱会','点击声波图标进入 · 底部可切视角']
@@ -222,6 +223,7 @@ addEventListener('keydown',e=>{
  if(k==='Space')jump()
  if(k==='KeyM')$('#mute').click()
  if(k==='Home')locate(p.spawnId)
+ if(k==='KeyN'){locate(15);toast('千灯坂');return}
  if(k==='KeyK'&&p.ports.length>11){locate(11);toast(p.ports[11][0]);return}
  if(k==='KeyJ'&&p.ports.length>10){locate(10);toast(p.ports[10][0]);return}
  if(/^Digit/.test(k)){locate((Number(k.slice(-1))+9)%10);toast(p.ports[origin][0])}
@@ -344,7 +346,7 @@ try{
  live=concert(game,sound,icon,reset,returnTown,toast)
  if(location.hash==='#qa')window.app={game,p,sound,live,get playing(){return playing},get clock(){return clock}}
  const startId=Number(new URLSearchParams(location.search).get('place'))
- locate(Number.isInteger(startId)&&startId>=1&&startId<=p.ports.length?startId-1:p.spawnId)
+ locate(Number.isInteger(startId)&&startId>=1&&startId<=16?startId-1:p.spawnId)
  setQuality(level);game.render(clock);loadDetails();report(100,'月海已就绪')
  ready=true;body.classList.remove('waiting');$('#concert').disabled=$('#start').disabled=false
  requestAnimationFrame(tick)
